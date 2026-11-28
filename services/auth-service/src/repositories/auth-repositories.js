@@ -11,9 +11,29 @@ async function getRoles(userId){
     return result.rows.map(row => row.name)
 }
 
-async function register(email, password) {
-    const result = await pool.query('INSERT INTO auth.users (email, password_hash) VALUES ($1, $2) RETURNING *', [email, password])
-    return result.rows[0]
+async function register(email, passwordHash) {
+    const client = await pool.connect() 
+    try {
+        await client.query('BEGIN')
+        const { rows } = await client.query(
+            'INSERT INTO auth.users (email, password_hash) VALUES ($1, $2) RETURNING id, email',
+            [email, passwordHash]
+        )
+       
+        const roleResult = await client.query(
+            `INSERT INTO auth.user_roles (user_id, role_id)
+             SELECT $1, id FROM auth.roles WHERE name = 'customer'`,
+            [rows[0].id]
+        )
+        if (roleResult.rowCount === 0) throw new Error('Role customer missing in auth.roles')
+        await client.query('COMMIT')
+        return rows[0]
+    } catch (err) {
+        await client.query('ROLLBACK')
+        throw err
+    } finally {
+        client.release() 
+    }
 }
     
 module.exports = { findByEmail, getRoles , register }
