@@ -77,17 +77,20 @@ INSERT INTO auth.roles (name, description) VALUES
 ('analyst',          'Consultation des données et rapports'),
 ('logistics',        'Gestion des entrepôts et du stock'),
 ('service_account',  'Compte technique pour les microservices');
+('customer',         'Client : lit le catalogue, crée et lit ses propres commandes');
 
---  UTILISATEURS DE TEST 
-INSERT INTO auth.users (email, password_hash) VALUES
-('admin@marketchicken.com',     '$2b$10$placeholder_admin_hash'),
-('catalogue@marketchicken.com', '$2b$10$placeholder_catalog_hash'),
-('analyste@marketchicken.com',  '$2b$10$placeholder_analyst_hash'),
-('logistique@marketchicken.com','$2b$10$placeholder_logistics_hash');
+-- UTILISATEURS DE TEST : créés par 04-users.sh (vrai hash bcrypt)
 
---  ATTRIBUTION DES RÔLES 
-INSERT INTO auth.user_roles (user_id, role_id) VALUES
-(1, 1),   -- admin@       → admin
-(2, 2),   -- catalogue@   → catalog_manager
-(3, 3),   -- analyste@    → analyst
-(4, 4);   -- logistique@  → logistics
+
+-- INSERT INTO auth.users (email, password_hash) VALUES
+-- ('admin@marketchicken.com',     '$2b$10$placeholder_admin_hash'),
+-- ('catalogue@marketchicken.com', '$2b$10$placeholder_catalog_hash'),
+-- ('analyste@marketchicken.com',  '$2b$10$placeholder_analyst_hash'),
+-- ('logistique@marketchicken.com','$2b$10$placeholder_logistics_hash');
+
+-- ATTRIBUTION DES RÔLES 
+-- INSERT INTO auth.user_roles (user_id, role_id) VALUES
+-- (1, 1),   -- admin@       → admin
+-- (2, 2),   -- catalogue@   → catalog_manager
+-- (3, 3),   -- analyste@    → analyst
+-- (4, 4);   -- logistique@  → logistics

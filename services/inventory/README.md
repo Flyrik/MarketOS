@@ -23,7 +23,7 @@ Sur un volume PostgreSQL déjà initialisé, appliquez la migration avant de
 démarrer Inventory :
 
 ```powershell
-docker compose exec -T postgres psql -U market -d market -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/04-inventory-reservations.sql
+docker compose exec -T postgres psql -U market -d market -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/05-inventory-reservations.sql
 docker compose up --build -d inventory
 ```
 
