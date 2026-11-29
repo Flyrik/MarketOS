@@ -79,6 +79,7 @@ INSERT INTO auth.roles (name, description) VALUES
 ('service_account',  'Compte technique pour les microservices'),
 ('customer',         'Client : lit le catalogue, crée et lit ses propres commandes');
 
+
 -- UTILISATEURS DE TEST : créés par 04-users.sh (vrai hash bcrypt)
 
 
