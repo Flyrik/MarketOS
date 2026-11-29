@@ -10,7 +10,8 @@ async function login(email, password) {
   }
   const roles = await repo.getRoles(user.id)
   const token = jwt.sign(
-    { sub: user.id, email: user.email,roles: roles, iss: 'market-auth' },
+    // Pas d'email ni de donnée perso dans le jeton : il est signé mais lisible par tous (exigence du Word)
+    { sub: user.id, roles: roles, iss: 'market-auth' },
     process.env.JWT_SECRET ,
     { expiresIn: '15m' }
   )

@@ -13,9 +13,10 @@ async function getById(id) {
     return repo.getOrderById(id)
 }
 
-// email et id viennent TOUJOURS du jeton (signé), jamais du body : seul le nom est choisi par le client
-async function createProfile(user, name) {
-    return repo.createCustomer(name, user.email, user.sub)
+// user_id vient TOUJOURS du jeton (signé), jamais du body. Nom et email de contact : saisis par le client
+// (l'email n'est pas dans le jeton : le Word interdit les données perso dans un JWT)
+async function createProfile(user, name, email) {
+    return repo.createCustomer(name, email, user.sub)
 }
 
 async function create(customerId, status, totalCents) {

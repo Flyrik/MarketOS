@@ -84,20 +84,23 @@ signé, jamais du body.
 
 ### Créer sa fiche client
 
-Le client n'envoie que son nom. L'email et `user_id` sont lus dans le jeton :
+Le client envoie son nom et son email de contact. `user_id` est toujours lu
+dans le jeton, jamais dans le body. L'email n'est pas dans le jeton : un JWT
+est lisible par tous, on n'y met pas de données personnelles.
 
 ```powershell
 Invoke-RestMethod -Method Post http://localhost:8000/v1/customers/me `
   -Headers @{ Authorization = "Bearer $token" } `
   -ContentType 'application/json' `
-  -Body (@{ name = 'Toto' } | ConvertTo-Json)
+  -Body (@{ name = 'Toto'; email = 'toto@mail.fr' } | ConvertTo-Json)
 ```
 
 | Cas | Réponse |
 |---|---|
 | Fiche créée | `201` + la fiche |
-| `name` absent | `400 Le nom est requis` |
+| `name` ou `email` absent | `400 Le nom et l'email sont requis` |
 | Le compte a déjà une fiche | `409 Profil déjà existant` |
+| L'email est déjà pris par une autre fiche | `409 Email déjà utilisé` |
 
 ## Codes de réponse
 

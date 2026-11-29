@@ -64,21 +64,22 @@ async function createProfile(req, res, user) {
   const data = JSON.parse(body)
 
   // Le nom est obligatoire donc on vérifie qu'il est présent, sinon on renvoie 400
-  if (!data.name) {
+  if (!data.name || !data.email) {
     res.writeHead(400, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: 'Le nom est requis' }))
+    res.end(JSON.stringify({ error: 'Le nom et l\'email sont requis' }))
     return
   }
   // On appelle le service pour créer la fiche client. Si elle existe déjà, on renvoie 409 (conflit). C'est pour pas qu'une personne avec le meme compte crée plusieurs fiches clients.(profil unique par compte)
   try {
-    const profile = await service.createProfile(user, data.name)
+    const profile = await service.createProfile(user, data.name, data.email)
     res.writeHead(201, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ data: profile }))
   } catch (err) {
-    // 23505 = violation de UNIQUE : ce compte a déjà une fiche client
+    // 23505 = violation de UNIQUE : ce compte a déjà une fiche, ou cet email est déjà pris
     if (err.code === '23505') {
+      const message = err.constraint === 'customers_email_key' ? 'Email déjà utilisé' : 'Profil déjà existant'
       res.writeHead(409, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Profil déjà existant' }))
+      res.end(JSON.stringify({ error: message }))
       return
     }
     throw err // autre erreur → le catch de server.js répond 500
