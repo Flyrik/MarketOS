@@ -34,7 +34,7 @@ async function getOrderById(req, res, id, user) {
   res.end(JSON.stringify({ data: order }))
 }
 
-async function createOrder(req, res) {
+async function createOrder(req, res, user) {
   // 1. Lire le body (en Node natif, ça arrive en morceaux)
   let body = ''
   for await (const chunk of req) {
@@ -42,10 +42,36 @@ async function createOrder(req, res) {
   }
   const data = JSON.parse(body)
 
-  // 2. Appeler le service
-  const order = await service.create(data.customer_id, data.status, data.total_cents)
+  // 2. Qui est le client de cette commande ?
+  let customerId
+  let status
+  if (user.roles.includes('customer')) {
+    // Customer : SA fiche, trouvée grâce au jeton. Le customer_id et le status du body sont ignorés.
+    const customer = await service.getCustomerByUserId(user.sub)
+    if (!customer) {
+      res.writeHead(409, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: "Créez d'abord votre profil client (POST /v1/customers/me)" }))
+      return
+    }
+    customerId = customer.id
+    status = 'pending' // une nouvelle commande n'est jamais payée d'avance
+  } else {
+    // admin / service_account : commandent pour le client indiqué dans le body
+    customerId = data.customer_id
+    status = data.status || 'pending'
+  }
 
-  // 3. Renvoyer avec statut 201 (created)
+  // 3. Vérifier les champs avant d'aller en base (sinon Postgres refuse → 500)
+  if (!customerId || !Number.isInteger(data.total_cents) || data.total_cents < 0) {
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'customer_id et total_cents (entier >= 0) sont requis' }))
+    return
+  }
+
+  // 4. Appeler le service
+  const order = await service.create(customerId, status, data.total_cents)
+
+  // 5. Renvoyer avec statut 201 (created)
   res.writeHead(201, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify({ data: order }))
 

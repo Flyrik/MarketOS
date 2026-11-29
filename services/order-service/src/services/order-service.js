@@ -19,6 +19,10 @@ async function createProfile(user, name, email) {
     return repo.createCustomer(name, email, user.sub)
 }
 
+async function getCustomerByUserId(userId) {
+    return repo.getCustomerByUserId(userId)
+}
+
 async function create(customerId, status, totalCents) {
     return repo.createOrder(customerId, status, totalCents)
 }
@@ -30,4 +34,4 @@ async function getByIdForUser(id, userId) {
     return repo.getOrderByIdForUser(id, userId)
 }
 
-module.exports = { getAll, getById, getByUserId, create, updateStatus , getByIdForUser, createProfile }
+module.exports = { getAll, getById, getByUserId, create, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }

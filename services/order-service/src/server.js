@@ -38,7 +38,7 @@ const server = http.createServer(async (req, res) => {
       const user = role.requireRole(req, res, ["admin", "customer", "service_account"])
       if (!user) return
 
-      return await controller.createOrder(req, res)
+      return await controller.createOrder(req, res, user)
     }
 
     // PUT /v1/orders/3 → changer le statut (paid, shipped, cancelled)

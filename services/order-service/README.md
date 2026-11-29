@@ -63,7 +63,7 @@ La matrice complète des droits est dans [docs/rbac.md](../../docs/rbac.md).
 |---|---|---|
 | `GET /v1/orders` | admin, analyst, logistics, service_account, customer | Lister les commandes. Un customer ne reçoit que les siennes. |
 | `GET /v1/orders/{id}` | admin, analyst, logistics, service_account, customer | Lire une commande. Un customer reçoit 404 si elle n'est pas à lui. |
-| `POST /v1/orders` | admin, service_account, customer | Créer une commande. |
+| `POST /v1/orders` | admin, service_account, customer | Créer une commande. Un customer commande pour sa propre fiche (409 s'il n'en a pas), toujours en `pending`. |
 | `PUT /v1/orders/{id}` | admin, logistics, service_account | Changer le statut (`paid`, `shipped`, `cancelled`). |
 | `POST /v1/customers/me` | customer | Créer sa fiche client (une seule par compte). |
 
@@ -141,9 +141,6 @@ Résultats attendus : `client@` voit ses 2 commandes, `admin@` les voit toutes,
 
 ## Reste à faire
 
-- `POST /v1/orders` : pour un customer, prendre la fiche client déduite du
-  jeton au lieu du `customer_id` du body (409 si pas de fiche), et forcer
-  `status = pending`.
 - Calculer `total_cents` côté serveur avec les prix du catalogue, au lieu de
   le lire dans le body.
 - Saga de commande : réservation du stock (service inventory), paiement,
