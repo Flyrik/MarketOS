@@ -30,7 +30,7 @@ const server = http.createServer(async (req, res) => {
       const user = role.requireRole(req, res, ["admin", "analyst", "logistics", "customer", "service_account"])
       if (!user) return
 
-      return await controller.getOrderById(req, res, Number(match[1]))
+      return await controller.getOrderById(req, res, Number(match[1]), user)
     }
 
     // POST /v1/orders → créer une commande

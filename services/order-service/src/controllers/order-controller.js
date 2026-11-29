@@ -14,8 +14,13 @@ async function getAllOrders(req, res, user) {
 }
 
 
-async function getOrderById(req, res, id) {
-  const order = await service.getById(id)
+async function getOrderById(req, res, id, user) {
+  let order
+  if (user.roles.includes('customer')) {
+    order = await service.getByIdForUser(id, user.sub)
+  } else {
+    order = await service.getById(id)
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify({ data: order }))
 }
@@ -46,4 +51,4 @@ async function updateOrder(req, res, id) {
   res.end(JSON.stringify({ data: order }))
 }
 
-module.exports = { getAllOrders, getOrderById, getOrdersByUserId, createOrder , updateOrder }
+module.exports = { getAllOrders, getOrderById, createOrder , updateOrder }

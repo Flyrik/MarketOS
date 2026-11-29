@@ -20,5 +20,8 @@ async function create(customerId, status, totalCents) {
 async function updateStatus(id, status ) {
     return repo.updateOrderStatus(id, status)
 }
+async function getByIdForUser(id, userId) {
+    return repo.getOrderByIdForUser(id, userId)
+}
 
-module.exports = { getAll, getById, getByUserId, create, updateStatus }
+module.exports = { getAll, getById, getByUserId, create, updateStatus , getByIdForUser }

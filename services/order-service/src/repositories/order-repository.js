@@ -22,6 +22,17 @@ async function getOrdersByUserId(userId) {
   return result.rows
 }
 
+async function getOrderByIdForUser(id, userId) {
+  // La commande n° id, seulement si son client est relié au compte userId (le "sub" du jeton)
+  const result = await pool.query(
+    `SELECT o.*
+     FROM orders.orders o
+     JOIN orders.customers c ON o.customer_id = c.id
+     WHERE o.id = $1 AND c.user_id = $2`,
+    [id, userId]
+  )
+  return result.rows[0]
+}
 async function createOrder(customerId, status, totalCents) {
   const result = await pool.query(
     'INSERT INTO orders.orders (customer_id, status, total_cents) VALUES ($1, $2, $3) RETURNING *',
@@ -40,4 +51,4 @@ async function updateOrderStatus(id, status) {
 
 
 
-module.exports = { getAllOrders, getOrderById, getOrdersByUserId, createOrder, updateOrderStatus }
+module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, updateOrderStatus }
