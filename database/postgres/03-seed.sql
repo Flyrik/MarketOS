@@ -76,7 +76,7 @@ INSERT INTO auth.roles (name, description) VALUES
 ('catalog_manager',  'Gestion du catalogue produits'),
 ('analyst',          'Consultation des données et rapports'),
 ('logistics',        'Gestion des entrepôts et du stock'),
-('service_account',  'Compte technique pour les microservices');
+('service_account',  'Compte technique pour les microservices'),
 ('customer',         'Client : lit le catalogue, crée et lit ses propres commandes');
 
 -- UTILISATEURS DE TEST : créés par 04-users.sh (vrai hash bcrypt)
