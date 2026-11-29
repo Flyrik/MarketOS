@@ -58,4 +58,30 @@ async function updateOrder(req, res, id) {
   res.end(JSON.stringify({ data: order }))
 }
 
-module.exports = { getAllOrders, getOrderById, createOrder , updateOrder }
+async function createProfile(req, res, user) {
+  let body = ''
+  for await (const chunk of req) { body += chunk }
+  const data = JSON.parse(body)
+
+  // Le nom est obligatoire donc on vérifie qu'il est présent, sinon on renvoie 400
+  if (!data.name) {
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Le nom est requis' }))
+    return
+  }
+  // On appelle le service pour créer la fiche client. Si elle existe déjà, on renvoie 409 (conflit). C'est pour pas qu'une personne avec le meme compte crée plusieurs fiches clients.(profil unique par compte)
+  try {
+    const profile = await service.createProfile(user, data.name)
+    res.writeHead(201, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ data: profile }))
+  } catch (err) {
+    // 23505 = violation de UNIQUE : ce compte a déjà une fiche client
+    if (err.code === '23505') {
+      res.writeHead(409, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Profil déjà existant' }))
+      return
+    }
+    throw err // autre erreur → le catch de server.js répond 500
+  }
+}
+module.exports = { getAllOrders, getOrderById, createOrder , updateOrder, createProfile }

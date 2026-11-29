@@ -22,6 +22,21 @@ async function getOrdersByUserId(userId) {
   return result.rows
 }
 
+//Fiche client
+async function createCustomer(name, email, userId) {
+  const result = await pool.query(
+    'INSERT INTO orders.customers (name, email, user_id) VALUES ($1, $2, $3) RETURNING *',
+    [name, email, userId]
+  )
+  return result.rows[0]
+}
+
+//Pour retrouver la fiche du client quand il commande
+async function getCustomerByUserId(userId) {
+    const result = await pool.query('SELECT * FROM orders.customers WHERE user_id = $1', [userId])
+    return result.rows[0]
+}
+
 async function getOrderByIdForUser(id, userId) {
   // La commande n° id, seulement si son client est relié au compte userId (le "sub" du jeton)
   const result = await pool.query(
@@ -51,4 +66,5 @@ async function updateOrderStatus(id, status) {
 
 
 
-module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, updateOrderStatus }
+
+module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, updateOrderStatus, createCustomer, getCustomerByUserId}

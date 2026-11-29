@@ -15,7 +15,7 @@ services:
     url: http://orders:4002
     routes:
       - name: orders
-        paths: [/v1/orders]
+        paths: [/v1/orders, /v1/customers]
         strip_path: false
     plugins:
       - name: jwt

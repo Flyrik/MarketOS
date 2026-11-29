@@ -10,7 +10,7 @@ async function login(email, password) {
   }
   const roles = await repo.getRoles(user.id)
   const token = jwt.sign(
-    { sub: user.id, roles: roles, iss: 'market-auth' },
+    { sub: user.id, email: user.email,roles: roles, iss: 'market-auth' },
     process.env.JWT_SECRET ,
     { expiresIn: '15m' }
   )

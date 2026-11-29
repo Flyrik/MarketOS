@@ -49,6 +49,14 @@ const server = http.createServer(async (req, res) => {
       return await controller.updateOrder(req, res, Number(match[1]))
     }
 
+    // POST /v1/customers/me → le client crée SA fiche (nom, email et id viennent du jeton)
+    if (req.method === 'POST' && url.pathname === '/v1/customers/me') {
+      const user = role.requireRole(req, res, ["customer"])
+      if (!user) return
+
+      return await controller.createProfile(req, res, user)
+    }
+
     // Route pas trouvée
     sendJson(res, 404, { error: 'Route introuvable' })
 
