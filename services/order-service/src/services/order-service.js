@@ -5,6 +5,10 @@ async function getAll() {
 
 }
 
+async function getByUserId(userId) {
+    return repo.getOrdersByUserId(userId)
+}
+
 async function getById(id) {
     return repo.getOrderById(id)
 }
@@ -17,4 +21,4 @@ async function updateStatus(id, status ) {
     return repo.updateOrderStatus(id, status)
 }
 
-module.exports = { getAll, getById, create, updateStatus }
+module.exports = { getAll, getById, getByUserId, create, updateStatus }

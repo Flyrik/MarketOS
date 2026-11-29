@@ -1,10 +1,18 @@
 const service = require('../services/order-service')
 
-async function getAllOrders(req, res) {
-  const orders = await service.getAll()
+
+// On verifie si l'utilisateur a le role consumer . SI il l'a on recupere les commandes de l'utilisateur sinon on recupere toutes les commandes.
+async function getAllOrders(req, res, user) {
+  let orders
+  if (user.roles.includes('customer')) {
+    orders = await service.getByUserId(user.sub)
+  } else {
+    orders = await service.getAll()
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify({ data: orders }))
 }
+
 
 async function getOrderById(req, res, id) {
   const order = await service.getById(id)
@@ -38,4 +46,4 @@ async function updateOrder(req, res, id) {
   res.end(JSON.stringify({ data: order }))
 }
 
-module.exports = { getAllOrders, getOrderById, createOrder , updateOrder }
+module.exports = { getAllOrders, getOrderById, getOrdersByUserId, createOrder , updateOrder }

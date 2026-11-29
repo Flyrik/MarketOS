@@ -21,7 +21,7 @@ const server = http.createServer(async (req, res) => {
       const user = role.requireRole(req, res, ["admin", "analyst","logistics","customer","service_account"])
       if (!user) return
       
-      return await controller.getAllOrders(req, res)
+      return await controller.getAllOrders(req, res, user)
     }
 
     // GET /v1/orders/3 → commande par id

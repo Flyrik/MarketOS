@@ -10,6 +10,18 @@ async function getOrderById(id) {
     return result.rows[0]
 }
 
+async function getOrdersByUserId(userId) {
+  // userId = le "sub" du jeton. Il est dans orders.customers, pas dans orders.orders → JOIN
+  const result = await pool.query(
+    `SELECT o.*
+     FROM orders.orders o
+     JOIN orders.customers c ON o.customer_id = c.id
+     WHERE c.user_id = $1`,
+    [userId]
+  )
+  return result.rows
+}
+
 async function createOrder(customerId, status, totalCents) {
   const result = await pool.query(
     'INSERT INTO orders.orders (customer_id, status, total_cents) VALUES ($1, $2, $3) RETURNING *',
@@ -28,4 +40,4 @@ async function updateOrderStatus(id, status) {
 
 
 
-module.exports = { getAllOrders, getOrderById, createOrder, updateOrderStatus }
+module.exports = { getAllOrders, getOrderById, getOrdersByUserId, createOrder, updateOrderStatus }
