@@ -1,7 +1,8 @@
 const service = require('../services/order-service')
 
 
-// On verifie si l'utilisateur a le role consumer . SI il l'a on recupere les commandes de l'utilisateur sinon on recupere toutes les commandes.
+
+// Customer : seulement ses commandes (filtrées par le sub du jeton). Autres rôles : toutes les commandes.
 async function getAllOrders(req, res, user) {
   let orders
   if (user.roles.includes('customer')) {
@@ -14,7 +15,8 @@ async function getAllOrders(req, res, user) {
   
 }
 
-
+// Customer : la commande n° id seulement si elle est à lui (sinon rien → 404).
+// Autres rôles : la commande n° id, quelle qu'elle soit.
 async function getOrderById(req, res, id, user) {
   let order
   if (user.roles.includes('customer')) {
