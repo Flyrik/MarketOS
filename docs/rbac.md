@@ -15,6 +15,7 @@
 | `GET /v1/orders` | Jeton | L | — | L | L | L | L (les siennes) ⁴ |
 | `GET /v1/orders/{id}` | Jeton | L | — | L | L | L | L (la sienne) ⁴ |
 | `POST /v1/orders` | Jeton | E | — | — | — | E | E (pour lui-même) ⁴ |
+| `PUT /v1/orders/{id}` (changer le statut) | Jeton | E | — | — | E | E | — |
 | **STOCK** — `services/inventory` | | | | | | | |
 | `GET /v1/warehouses` | Jeton | L | — | L | L | — | — |
 | `POST /v1/warehouses` | Jeton | E | — | — | E | — | — |

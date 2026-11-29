@@ -18,7 +18,10 @@ CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE IF NOT EXISTS orders.customers (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE
+    email TEXT NOT NULL UNIQUE,
+    -- id du compte dans auth.users (le "sub" du JWT). Pas de FOREIGN KEY : auth est un autre service.
+    -- NULL = client sans compte (données de test)
+    user_id INTEGER UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS orders.orders (

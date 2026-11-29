@@ -24,4 +24,17 @@ psql -v ON_ERROR_STOP=1 -v pw="$TEST_USERS_PASSWORD" \
     ) AS v(email, role)
     JOIN auth.users u ON u.email = v.email
     JOIN auth.roles r ON r.name  = v.role;
+
+    -- Fiche client reliée au compte client@ : user_id = son id dans auth.users (le "sub" de son JWT)
+    INSERT INTO orders.customers (name, email, user_id)
+    SELECT 'Client Test', u.email, u.id
+    FROM auth.users u
+    WHERE u.email = 'client@marketchicken.com';
+
+    -- 2 commandes pour ce client, pour tester qu'il ne voit que les siennes
+    INSERT INTO orders.orders (customer_id, status, total_cents)
+    SELECT c.id, v.status, v.total_cents
+    FROM orders.customers c
+    CROSS JOIN (VALUES ('paid', 19900), ('pending', 10900)) AS v(status, total_cents)
+    WHERE c.email = 'client@marketchicken.com';
 EOSQL
