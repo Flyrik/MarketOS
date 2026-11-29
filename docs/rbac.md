@@ -41,6 +41,6 @@
 | Jeton présent, signature valide, non expiré | Kong (plugin `jwt`) | 401 |
 | Trop d'appels | Kong (plugin `rate-limiting`) | 429 |
 | Le rôle a le droit sur cette action | Chaque service (`requireRole`) | 403 |
-| La ressource appartient à l'appelant (customer) | Service orders | 403 |
+| La ressource appartient à l'appelant (customer) | Service orders | 404 (comme si elle n'existait pas) |
 
 Principe du moindre droit : un rôle n'a que ce dont il a besoin. En cas de doute, on refuse. Chaque refus 401 ou 403 est écrit dans les logs (date, utilisateur, action).

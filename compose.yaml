@@ -181,6 +181,7 @@ services: #nos services (conteneurs) à lancer
       DB_NAME: market
       DB_USER: orders_svc
       DB_PASSWORD: ${ORDERS_DB_PASSWORD:?Define ORDERS_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
       # PORT: 4002
     # ports:
     #   - "127.0.0.1:4002:4002"

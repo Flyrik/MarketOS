@@ -11,6 +11,7 @@ async function getAllOrders(req, res, user) {
   }
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify({ data: orders }))
+  
 }
 
 
@@ -20,6 +21,12 @@ async function getOrderById(req, res, id, user) {
     order = await service.getByIdForUser(id, user.sub)
   } else {
     order = await service.getById(id)
+  }
+  // Introuvable OU pas à ce client → même 404, pour ne pas révéler que la commande existe
+  if (!order) {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Commande introuvable' }))
+    return
   }
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify({ data: order }))
