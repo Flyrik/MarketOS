@@ -153,6 +153,7 @@ services: #nos services (conteneurs) à lancer
       DB_NAME: market
       DB_USER: inventory_svc
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # inventory vérifie le rôle de chaque appel
       # PORT: 4001
     # ports:
     #   - "127.0.0.1:4001:4001"
