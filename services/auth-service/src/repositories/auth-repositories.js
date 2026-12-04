@@ -35,5 +35,27 @@ async function register(email, passwordHash) {
         client.release() 
     }
 }
+
+
+
+// REFRESH TOKEN MANAGEMENT
+
+async function saveRefreshToken(userId, tokenHash, expiresAt) {
+  await pool.query(
+    'INSERT INTO auth.refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
+    [userId, tokenHash, expiresAt])
+}
+
+// renvoie le user_id seulement si le jeton existe ET n'est pas expiré
+async function findValidRefreshToken(tokenHash) {
+  const result = await pool.query(
+    'SELECT user_id FROM auth.refresh_tokens WHERE token_hash = $1 AND expires_at > now()',
+    [tokenHash])
+  return result.rows[0]
+}
+
+async function deleteRefreshToken(tokenHash) {
+  await pool.query('DELETE FROM auth.refresh_tokens WHERE token_hash = $1', [tokenHash])
+}
     
-module.exports = { findByEmail, getRoles , register }
+module.exports = { findByEmail, getRoles , register , saveRefreshToken, findValidRefreshToken, deleteRefreshToken }

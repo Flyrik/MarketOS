@@ -22,6 +22,12 @@ const server = http.createServer(async (req, res) => {
 
     return await controller.register(req, res)
   }
+  if (req.method === 'POST' && url.pathname === '/v1/auth/refresh') {
+    return await controller.refresh(req, res)
+  }
+  if (req.method === 'POST' && url.pathname === '/v1/auth/logout') {
+    return await controller.logout(req, res)
+  }
   // Route pas trouvée
     sendJson(res, 404, { error: 'Route introuvable' })
     } catch (err) {

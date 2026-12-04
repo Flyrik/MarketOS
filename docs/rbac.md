@@ -7,6 +7,7 @@
 | **AUTH** — `services/auth-service` | | | | | | | |
 | `POST /v1/auth/register` | Public | — | — | — | — | — | Public ¹ |
 | `POST /v1/auth/login` | Public | Public | Public | Public | Public | — ² | Public |
+| `POST /v1/auth/refresh`, `/v1/auth/logout` (avec le refresh token) | Public | Public | Public | Public | Public | — ² | Public |
 | `POST /v1/admin/users`, `/v1/admin/roles` *(à venir)* | Jeton | E | — | — | — | — | — |
 | **CATALOGUE** — `services/catalog` (GraphQL) | | | | | | | |
 | `query` : lire le catalogue | Public | L | L | L | L | L | L (même sans jeton) |
