@@ -1,0 +1,64 @@
+# Contrat de l'API GraphQL du catalogue (POST /graphql)
+#
+# Lecture (Query)     : publique, sans jeton.
+# Écriture (Mutation) : jeton JWT obligatoire, rôle admin ou catalog_manager.
+#                       Sans jeton → 401 (UNAUTHENTICATED), mauvais rôle → 403 (FORBIDDEN).
+# Les prix sont en centimes. product_id est attribué par le service et reste unique.
+
+scalar JSON
+
+enum ProductStatus {
+  "Visible et commandable"
+  active
+  "Archivé : n'est plus proposé, mais reste lisible pour les commandes passées"
+  inactive
+}
+
+type Product {
+  productId: Int!
+  name: String!
+  category: String!
+  priceCents: Int!
+  status: ProductStatus!
+  tags: [String!]!
+  description: String
+  "Champs propres à la catégorie (poids, nombre de pièces, marinade…)"
+  attributes: JSON!
+  indexedAt: String
+}
+
+input ProductInput {
+  name: String!
+  category: String!
+  priceCents: Int!
+  status: ProductStatus = active
+  tags: [String!] = []
+  description: String
+  attributes: JSON = {}
+}
+
+"Seuls les champs fournis sont modifiés"
+input ProductUpdateInput {
+  name: String
+  category: String
+  priceCents: Int
+  status: ProductStatus
+  tags: [String!]
+  description: String
+  attributes: JSON
+}
+
+type Query {
+  "search : recherche plein texte dans le nom et la description"
+  products(category: String, status: ProductStatus = active, search: String): [Product!]!
+  product(productId: Int!): Product
+}
+
+type Mutation {
+  createProduct(input: ProductInput!): Product!
+  "Renvoie null si le produit n'existe pas"
+  updateProduct(productId: Int!, input: ProductUpdateInput!): Product
+  archiveProduct(productId: Int!): Product
+  "Pour l'instant : archive le produit (un produit déjà commandé ne doit pas disparaître)"
+  deleteProduct(productId: Int!): Product
+}

@@ -113,6 +113,7 @@ services: #nos services (conteneurs) à lancer
       MONGO_DATABASE: market_catalog
       MONGO_USERNAME: catalog_svc
       MONGO_PASSWORD: ${CATALOG_MONGO_PASSWORD:?Define CATALOG_MONGO_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # le catalog vérifie lui-même le jeton des mutations
       # PORT: 4000
     # ports:
     #   - "127.0.0.1:4000:4000"
