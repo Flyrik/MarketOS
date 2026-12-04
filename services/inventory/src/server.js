@@ -1,116 +1,94 @@
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
-import pg from 'pg'
-import { HttpError } from './errors.js'
-import { createInventoryService } from './inventory-service.js'
-import {
-  parsePositiveInteger,
-  validateReservation,
-  validateReservationId,
-  validateStock,
-  validateWarehouse,
-} from './validation.js'
+import { createPool } from './config/db.js'
+import { createInventoryController } from './controllers/inventory-controller.js'
+import { HttpError } from './exceptions/http-error.js'
+import * as role from './security/require-role.js'
+import { createInventoryService } from './services/inventory-service.js'
 
-const { Pool } = pg
 const port = Number(process.env.PORT ?? 4001)
 
-async function readJson(request) {
-  const chunks = []
-  let length = 0
-  for await (const chunk of request) {
-    length += chunk.length
-    if (length > 1024 * 1024) {
-      throw new HttpError(413, 'PAYLOAD_TOO_LARGE', 'Le corps de la requête dépasse 1 Mo.')
-    }
-    chunks.push(chunk)
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  } catch {
-    throw new HttpError(400, 'INVALID_JSON', 'Le corps de la requête doit être un JSON valide.')
-  }
+// Qui a le droit de faire quoi : docs/rbac.md
+const ROLES = {
+  readWarehouses: ['admin', 'analyst', 'logistics'],
+  writeWarehouses: ['admin', 'logistics'],
+  readStock: ['admin', 'catalog_manager', 'analyst', 'logistics', 'service_account'],
+  writeStock: ['admin', 'logistics', 'service_account'],
+  reservations: ['admin', 'service_account'], // appels du service orders (Saga)
 }
 
-function sendJson(response, status, body) {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
-  response.end(JSON.stringify(body))
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(body))
 }
 
-export function createApp(inventory) {
-  return createServer(async (request, response) => {
-    const url = new URL(request.url, 'http://localhost')
+export function createApp(service) {
+  const controller = createInventoryController(service)
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost')
+
     try {
-      if (request.method === 'GET' && url.pathname === '/healthz') {
-        await inventory.health()
-        sendJson(response, 200, { status: 'ok' })
-        return
-      }
-      if (request.method === 'GET' && url.pathname === '/v1/warehouses') {
-        sendJson(response, 200, { data: await inventory.getWarehouses() })
-        return
-      }
-      if (request.method === 'POST' && url.pathname === '/v1/warehouses') {
-        const warehouse = validateWarehouse(await readJson(request))
-        sendJson(response, 201, { data: await inventory.createWarehouse(warehouse) })
-        return
-      }
-      if (request.method === 'GET' && url.pathname === '/v1/stock') {
-        const productId = url.searchParams.has('productId')
-          ? parsePositiveInteger(url.searchParams.get('productId'), 'productId')
-          : null
-        const warehouseId = url.searchParams.has('warehouseId')
-          ? parsePositiveInteger(url.searchParams.get('warehouseId'), 'warehouseId')
-          : null
-        sendJson(response, 200, { data: await inventory.getStock({ productId, warehouseId }) })
-        return
-      }
-      if (request.method === 'PUT' && url.pathname === '/v1/stock') {
-        const stock = validateStock(await readJson(request))
-        sendJson(response, 200, { data: await inventory.setStock(stock) })
-        return
-      }
-      if (request.method === 'POST' && url.pathname === '/v1/reservations') {
-        const reservation = validateReservation(
-          await readJson(request),
-          request.headers['idempotency-key'],
-        )
-        const result = await inventory.reserve(reservation)
-        sendJson(response, result.replayed ? 200 : 201, { data: result.reservation })
-        return
+      // GET /healthz → santé du service (Docker), sans jeton, non exposé par Kong
+      if (req.method === 'GET' && url.pathname === '/healthz') {
+        return await controller.health(req, res)
       }
 
-      const reservationMatch = url.pathname.match(/^\/v1\/reservations\/([^/]+)(?:\/(release|confirm))?$/)
-      if (reservationMatch) {
-        const reservationId = validateReservationId(reservationMatch[1])
-        if (request.method === 'GET' && !reservationMatch[2]) {
-          const reservation = await inventory.getReservation(reservationId)
-          if (!reservation) throw new HttpError(404, 'RESERVATION_NOT_FOUND', 'Réservation introuvable.')
-          sendJson(response, 200, { data: reservation })
-          return
-        }
-        if (request.method === 'POST' && reservationMatch[2]) {
-          const status = reservationMatch[2] === 'release' ? 'released' : 'confirmed'
-          const reservation = await inventory.transitionReservation(reservationId, status)
-          if (!reservation) throw new HttpError(404, 'RESERVATION_NOT_FOUND', 'Réservation introuvable.')
-          sendJson(response, 200, { data: reservation })
-          return
-        }
+      // GET /v1/warehouses → tous les entrepôts
+      if (req.method === 'GET' && url.pathname === '/v1/warehouses') {
+        if (!role.requireRole(req, res, ROLES.readWarehouses)) return
+        return await controller.getWarehouses(req, res)
       }
 
+      // POST /v1/warehouses → créer un entrepôt
+      if (req.method === 'POST' && url.pathname === '/v1/warehouses') {
+        if (!role.requireRole(req, res, ROLES.writeWarehouses)) return
+        return await controller.createWarehouse(req, res)
+      }
+
+      // GET /v1/stock?productId=&warehouseId= → stock disponible
+      if (req.method === 'GET' && url.pathname === '/v1/stock') {
+        if (!role.requireRole(req, res, ROLES.readStock)) return
+        return await controller.getStock(req, res, url)
+      }
+
+      // PUT /v1/stock → fixer la quantité d'un produit dans un entrepôt
+      if (req.method === 'PUT' && url.pathname === '/v1/stock') {
+        if (!role.requireRole(req, res, ROLES.writeStock)) return
+        return await controller.setStock(req, res)
+      }
+
+      // POST /v1/reservations → réserver du stock pour une commande
+      if (req.method === 'POST' && url.pathname === '/v1/reservations') {
+        if (!role.requireRole(req, res, ROLES.reservations)) return
+        return await controller.reserve(req, res)
+      }
+
+      // GET /v1/reservations/{id}, POST /v1/reservations/{id}/release|confirm
+      const match = url.pathname.match(/^\/v1\/reservations\/([^/]+)(?:\/(release|confirm))?$/)
+      if (match && req.method === 'GET' && !match[2]) {
+        if (!role.requireRole(req, res, ROLES.reservations)) return
+        return await controller.getReservation(req, res, match[1])
+      }
+      if (match && req.method === 'POST' && match[2]) {
+        if (!role.requireRole(req, res, ROLES.reservations)) return
+        return await controller.transitionReservation(req, res, match[1], match[2])
+      }
+
+      // Route pas trouvée
       throw new HttpError(404, 'NOT_FOUND', 'Route introuvable.')
     } catch (error) {
       if (error instanceof HttpError) {
-        sendJson(response, error.status, { error: { code: error.code, message: error.message } })
-        return
+        return sendJson(res, error.status, { error: { code: error.code, message: error.message } })
       }
+      // 23503 = clé étrangère : l'entrepôt n'existe pas
       if (error.code === '23503') {
-        sendJson(response, 404, {
+        return sendJson(res, 404, {
           error: { code: 'WAREHOUSE_NOT_FOUND', message: 'Entrepôt introuvable.' },
         })
-        return
       }
       console.error('Inventory request failed:', error)
-      sendJson(response, 500, {
+      sendJson(res, 500, {
         error: { code: 'INTERNAL_ERROR', message: 'Une erreur interne est survenue.' },
       })
     }
@@ -118,19 +96,13 @@ export function createApp(inventory) {
 }
 
 async function start() {
-  const pool = new Pool({
-    host: process.env.DB_HOST ?? 'localhost',
-    port: Number(process.env.DB_PORT ?? 5432),
-    database: process.env.DB_NAME ?? 'market',
-    user: process.env.DB_USER ?? 'inventory_svc',
-    password: process.env.DB_PASSWORD,
-    connectionTimeoutMillis: 5000,
-  })
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET manquant : impossible de vérifier les jetons')
+  }
+
+  const pool = createPool()
   await pool.query('SELECT 1')
-  const server = createApp({
-    ...createInventoryService(pool),
-    health: () => pool.query('SELECT 1'),
-  })
+  const server = createApp(createInventoryService(pool))
   server.listen(port, '0.0.0.0', () => {
     console.log(`Inventory REST API listening on port ${port}`)
   })
@@ -143,6 +115,7 @@ async function start() {
   process.once('SIGTERM', shutdown)
 }
 
+// Démarre seulement si on lance ce fichier (pas quand les tests l'importent)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   start().catch((error) => {
     console.error('Failed to start Inventory service:', error)
