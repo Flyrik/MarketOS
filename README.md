@@ -68,6 +68,16 @@ npm run dev
 
 Il est servi sur http://localhost:5173.
 
+**5. Le Data Lake (à la demande) :**
+
+```powershell
+docker compose --profile data run --rm raw-ingestion    # copie des bases dans la zone raw
+docker compose --profile data run --rm lake-transform   # staging → curated → consumption (Spark + Delta)
+```
+
+Détails, time-travel et catalogue de données :
+[data-engineering/spark/batch/README.md](data-engineering/spark/batch/README.md).
+
 ### Repartir d'une base vide
 
 Les scripts d'initialisation ne s'exécutent que sur des volumes vides. Après
@@ -166,7 +176,7 @@ gateway/          configuration de Kong (kong.yml)
 database/         scripts d'initialisation PostgreSQL et MongoDB
 data/             jobs de données (raw-ingestion → Data Lake)
 data-lake/        zones raw / staging / curated / consumption
-data-engineering/ Kafka, Spark (batch et streaming), qualité des données
+data-engineering/ Kafka, Spark (batch : zones du Data Lake ; streaming), qualité des données
 frontend/         tableau de bord React
 docs/             matrice des droits (rbac.md) et ADR
 aide/             notes d'architecture
@@ -180,13 +190,14 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | [ADR-001](docs/adr/ADR-001-postgres.md) | PostgreSQL pour les commandes et le stock |
 | [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
 | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
+| [ADR-004](docs/adr/ADR-004-data-lake-delta.md) | Data Lake : RustFS, 4 zones, Delta Lake et Spark |
 
 ## Avancement
 
 | Volet | Fait | Reste à faire |
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
-| 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
+| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
 | 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles et refresh token, contrats OpenAPI d'auth et orders | service paiement, Saga, circuit breaker, Prometheus + Grafana, rôles dans catalog et inventory |
 | 4. Temps réel | — | Kafka, Spark Structured Streaming, alertes |
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
