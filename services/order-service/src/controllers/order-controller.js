@@ -1,5 +1,13 @@
 const service = require('../services/order-service')
 
+// Statuts possibles d'une commande. Même liste que le CHECK de 01-schema.sql et que l'enum de openapi.yaml.
+// (Word : payée, en préparation, paiement en échec, livrée + pending/cancelled pour la Saga)
+const STATUSES = ['pending', 'paid', 'payment_failed', 'preparing', 'shipped', 'delivered', 'cancelled']
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
 
 
 // Customer : seulement ses commandes (filtrées par le sub du jeton). Autres rôles : toutes les commandes.
@@ -50,7 +58,7 @@ async function createOrder(req, res, user) {
     const customer = await service.getCustomerByUserId(user.sub)
     if (!customer) {
       res.writeHead(409, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: "Créez d'abord votre profil client (POST /v1/customers/me)" }))
+      res.end(JSON.stringify({ error: "Créez d'abord votre profil client " }))
       return
     }
     customerId = customer.id
@@ -67,6 +75,9 @@ async function createOrder(req, res, user) {
     res.end(JSON.stringify({ error: 'customer_id et total_cents (entier >= 0) sont requis' }))
     return
   }
+  if (!STATUSES.includes(status)) {
+    return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
+  }
 
   // 4. Appeler le service
   const order = await service.create(customerId, status, data.total_cents)
@@ -81,9 +92,16 @@ async function updateOrder(req, res, id) {
   let body = ''
   for await (const chunk of req) { body += chunk }
   const data = JSON.parse(body)
+  // Le statut doit être une des valeurs connues, sinon 400 (avant d'aller en base)
+  if (!STATUSES.includes(data.status)) {
+    return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
+  }
   const order = await service.updateStatus(id, data.status)
-  res.writeHead(200, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify({ data: order }))
+  // UPDATE n'a touché aucune ligne → la commande n'existe pas
+  if (!order) {
+    return sendJson(res, 404, { error: 'Commande introuvable' })
+  }
+  sendJson(res, 200, { data: order })
 }
 
 async function createProfile(req, res, user) {

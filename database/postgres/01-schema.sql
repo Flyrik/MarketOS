@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS orders.customers (
 CREATE TABLE IF NOT EXISTS orders.orders (
     id SERIAL PRIMARY KEY,
     customer_id INTEGER NOT NULL,
-    status TEXT NOT NULL,
+    -- même liste que STATUSES dans order-controller.js et l'enum de openapi.yaml
+    status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'payment_failed', 'preparing', 'shipped', 'delivered', 'cancelled')),
     total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT orders_customer_fk
