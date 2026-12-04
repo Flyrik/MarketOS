@@ -69,7 +69,7 @@ paths:
                   example: 2
                 status:
                   type: string
-                  enum: [pending, paid, shipped, cancelled]
+                  enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled]
                   description: Optionnel (pending par défaut), ignoré pour un customer
                 total_cents:
                   type: integer
@@ -145,7 +145,7 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [pending, paid, shipped, cancelled]
+                  enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled]
                   example: shipped
       responses:
         "200":
@@ -253,7 +253,7 @@ components:
       properties:
         id: { type: integer, example: 8 }
         customer_id: { type: integer, example: 6 }
-        status: { type: string, enum: [pending, paid, shipped, cancelled] }
+        status: { type: string, enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled] }
         total_cents: { type: integer, minimum: 0, example: 19900 }
         created_at: { type: string, format: date-time }
 
