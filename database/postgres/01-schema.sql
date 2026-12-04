@@ -98,6 +98,14 @@ CREATE TABLE IF NOT EXISTS auth.users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Table pour stocker les tokens de rafraîchissement (refresh tokens) pour l'authentification.
+CREATE TABLE IF NOT EXISTS auth.refresh_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS auth.roles (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,

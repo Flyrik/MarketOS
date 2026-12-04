@@ -22,11 +22,13 @@ const server = http.createServer(async (req, res) => {
 
     return await controller.register(req, res)
   }
+  // Route pas trouvée
+    sendJson(res, 404, { error: 'Route introuvable' })
     } catch (err) {
     console.error(err)
     sendJson(res, 500, { error: 'Erreur interne' })
   }
-
+  
 
 })
 
