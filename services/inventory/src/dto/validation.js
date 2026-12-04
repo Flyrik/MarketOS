@@ -1,4 +1,4 @@
-import { HttpError } from './errors.js'
+import { HttpError } from '../exceptions/http-error.js'
 
 export function parsePositiveInteger(value, field) {
   const parsed = Number(value)
