@@ -1,0 +1,192 @@
+# Market — plateforme data e-commerce
+
+Projet final de Mastère : prototype de plateforme data pour **Market**, un
+e-commerçant fictif. La plateforme suit les commandes, le catalogue, le stock
+et la logistique, avec un tableau de bord en 5 onglets (Vue d'ensemble,
+Commandes, Catalogue, Logistique, Observabilité).
+
+Le projet couvre 4 volets :
+
+1. **Stockage** : PostgreSQL (commandes, stock, paiements, comptes) et MongoDB (catalogue)
+2. **Data Lake** : zones raw / staging / curated / consumption dans un stockage objet
+3. **Microservices et API** : services REST + GraphQL derrière une gateway Kong, JWT et rôles
+4. **Temps réel** : Kafka + Spark Structured Streaming
+
+## Démarrer
+
+Prérequis : **Docker Desktop** (avec Docker Compose) et **Node.js** pour le frontend.
+
+**1. Créer le fichier `.env`** à partir du modèle, puis remplacer chaque valeur
+`replace_with_…` par un vrai secret :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Le fichier `.env` n'est jamais commité (il est dans `.gitignore`). Aucun mot de
+passe ne doit se trouver dans le dépôt.
+
+**2. Tout démarrer en une commande :**
+
+```powershell
+docker compose up -d --build
+```
+
+Au premier démarrage, PostgreSQL et MongoDB exécutent les scripts de
+`database/` : création des tables, des rôles par service, des données de test
+et des comptes de test.
+
+> Si `--build` échoue avec `failed to execute bake`, construire les images une
+> par une puis démarrer sans build :
+> ```powershell
+> docker build -t marketchicken-auth ./services/auth-service
+> docker build -t marketchicken-orders ./services/order-service
+> docker build -t marketchicken-inventory ./services/inventory
+> docker build -t marketchicken-catalog ./services/catalog
+> docker compose up -d --no-build
+> ```
+
+**3. Vérifier :**
+
+```powershell
+docker compose ps
+```
+
+Tous les conteneurs doivent être `Up`. Un appel sans jeton doit renvoyer 401 :
+
+```powershell
+curl.exe -i http://localhost:8000/v1/orders
+```
+
+**4. Le frontend (optionnel) :**
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Il est servi sur http://localhost:5173.
+
+### Repartir d'une base vide
+
+Les scripts d'initialisation ne s'exécutent que sur des volumes vides. Après
+une modification de `database/`, il faut recréer les bases :
+
+```powershell
+docker compose down -v
+docker compose up -d
+```
+
+⚠️ `down -v` **efface toutes les données locales** (elles sont recréées par
+les scripts).
+
+## Architecture
+
+```
+Frontend (React, :5173)
+     │  REST / GraphQL + JWT
+     ▼
+Kong — API gateway (:8000)        vérifie le JWT (401), limite les appels (429)
+     │
+     ├── /v1/auth                → auth       (PostgreSQL, schéma auth)
+     ├── /v1/orders, /v1/customers → orders   (PostgreSQL, schéma orders)
+     ├── /v1/stock, /v1/warehouses → inventory (PostgreSQL, schéma inventory)
+     └── /graphql                → catalog    (MongoDB)
+                                   chaque service vérifie le rôle (403)
+```
+
+- **Kong est la seule entrée** : les ports des services ne sont pas ouverts sur
+  la machine, ils ne sont joignables que sur le réseau Docker.
+- **Un schéma et un rôle PostgreSQL par service** : un service ne lit jamais les
+  tables d'un autre. Les liens entre services (`product_id`, `order_id`,
+  `user_id`) n'ont pas de clé étrangère, c'est le code qui les vérifie.
+
+Plus de détails : [aide/architecture.md](aide/architecture.md).
+
+| Adresse | Quoi |
+|---|---|
+| http://localhost:8000 | API (via Kong) |
+| http://localhost:8100/metrics | Métriques Prometheus de Kong |
+| http://localhost:9101 | Console du stockage objet (RustFS) |
+| localhost:5432 / localhost:27017 | PostgreSQL / MongoDB (accès local uniquement) |
+
+## Authentification et rôles
+
+1. `POST /v1/auth/login` avec email et mot de passe → un **JWT** (15 min) et un
+   **refresh token** (7 jours).
+2. Chaque appel envoie le JWT : `Authorization: Bearer <jeton>`.
+3. **Kong** vérifie le jeton → **401** s'il est absent, invalide ou expiré.
+4. **Chaque service** vérifie le rôle → **403** s'il n'a pas le droit.
+5. Quand le JWT expire : `POST /v1/auth/refresh` avec le refresh token.
+
+Le JWT contient seulement `sub` (id du compte), `roles` et `exp`, sans donnée
+personnelle. Les mots de passe sont hachés avec bcrypt. Chaque refus 401 ou
+403 est écrit dans les logs du service.
+
+Rôles : `admin`, `catalog_manager`, `analyst`, `logistics`, `service_account`,
+`customer`. Les clients consultent le catalogue sans compte et se connectent
+pour commander. Ils ne voient que leurs propres commandes.
+
+La matrice complète des droits : [docs/rbac.md](docs/rbac.md).
+
+### Comptes de test
+
+Créés par [database/postgres/04-users.sh](database/postgres/04-users.sh). Ils
+partagent le mot de passe `TEST_USERS_PASSWORD` du fichier `.env`.
+
+| Compte | Rôle |
+|---|---|
+| `admin@marketchicken.com` | admin |
+| `catalogue@marketchicken.com` | catalog_manager |
+| `analyste@marketchicken.com` | analyst |
+| `logistique@marketchicken.com` | logistics |
+| `client@marketchicken.com` | customer (avec une fiche client et 2 commandes) |
+
+Un nouveau compte créé avec `POST /v1/auth/register` reçoit toujours le rôle
+`customer`.
+
+## Services
+
+| Service | Dossier | API | Contrat | Doc |
+|---|---|---|---|---|
+| auth | [services/auth-service](services/auth-service) | REST | [openapi.yaml](services/auth-service/openapi.yaml) | — |
+| orders | [services/order-service](services/order-service) | REST | [openapi.yaml](services/order-service/openapi.yaml) | [README](services/order-service/README.md) |
+| inventory | [services/inventory](services/inventory) | REST | [openapi.yaml](services/inventory/openapi.yaml) | [README](services/inventory/README.md) |
+| catalog | [services/catalog](services/catalog) | GraphQL | schéma dans `src/server.js` | — |
+| gateway | [gateway/kong.yml](gateway/kong.yml) | — | — | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) |
+
+Pour lire un contrat OpenAPI : coller le fichier sur https://editor.swagger.io.
+
+## Organisation du dépôt
+
+```
+services/         les microservices (un dossier par service)
+gateway/          configuration de Kong (kong.yml)
+database/         scripts d'initialisation PostgreSQL et MongoDB
+data/             jobs de données (raw-ingestion → Data Lake)
+data-lake/        zones raw / staging / curated / consumption
+data-engineering/ Kafka, Spark (batch et streaming), qualité des données
+frontend/         tableau de bord React
+docs/             matrice des droits (rbac.md) et ADR
+aide/             notes d'architecture
+scripts/          requêtes de démonstration (EXPLAIN)
+```
+
+## Décisions d'architecture (ADR)
+
+| ADR | Décision |
+|---|---|
+| [ADR-001](docs/adr/ADR-001-postgres.md) | PostgreSQL pour les commandes et le stock |
+| [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
+| [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
+
+## Avancement
+
+| Volet | Fait | Reste à faire |
+|---|---|---|
+| 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
+| 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
+| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles et refresh token, contrats OpenAPI d'auth et orders | service paiement, Saga, circuit breaker, Prometheus + Grafana, rôles dans catalog et inventory |
+| 4. Temps réel | — | Kafka, Spark Structured Streaming, alertes |
+| Transverse | secrets dans `.env` | tests automatisés et intégration continue |
