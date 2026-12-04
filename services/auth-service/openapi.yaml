@@ -1,0 +1,14 @@
+
+
+openapi: 3.0.3
+
+info:
+  title: Market Auth API
+  version: 1.0.0
+  description: >
+    Authentification et gestion des utilisateurs. Toutes les routes demandent un JWT :
+    Kong vérifie le jeton (401), puis le service vérifie le rôle (403).
+    Un customer ne voit et ne crée que sa propre fiche client.
+
+
+    
