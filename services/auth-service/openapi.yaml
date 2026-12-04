@@ -1,14 +1,162 @@
-
-
+# ─────────────────────────────────────────────────────────────────────────────
+# Contrat de l'API Authentification (service auth).
+# Écrit après le code (code first) : il sert désormais de référence.
+# Toutes ces routes sont PUBLIQUES (pas de JWT) : c'est ici qu'on obtient le jeton.
+# ─────────────────────────────────────────────────────────────────────────────
 openapi: 3.0.3
 
 info:
   title: Market Auth API
   version: 1.0.0
   description: >
-    Authentification et gestion des utilisateurs. Toutes les routes demandent un JWT :
-    Kong vérifie le jeton (401), puis le service vérifie le rôle (403).
-    Un customer ne voit et ne crée que sa propre fiche client.
+    Création de compte, connexion et renouvellement du jeton.
+    Le JWT dure 15 min et contient sub (id du compte), roles et exp, sans donnée personnelle.
+    Le refresh token dure 7 jours, est stocké haché en base et change à chaque utilisation (rotation).
+    Chaque refus 401 est écrit dans les logs.
+
+servers:
+  - url: http://localhost:8000          # via Kong 
+
+# Aucune route de ce service ne demande de JWT
+security: []
+
+paths:
+
+  /v1/auth/register:
+    post:
+      summary: Créer un compte client
+      description: >
+        Le compte reçoit toujours le rôle customer (jamais un rôle choisi par l'appelant).
+        Le mot de passe est haché avec bcrypt avant d'être stocké.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: Compte créé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Compte créé }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/auth/login:
+    post:
+      summary: Se connecter
+      description: Renvoie un JWT (15 min) et un refresh token (7 jours).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Connexion réussie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Email ou mot de passe incorrect
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Invalid credentials }
+
+  /v1/auth/refresh:
+    post:
+      summary: Renouveler le JWT
+      description: >
+        Échange un refresh token valide contre un nouveau JWT et un nouveau refresh token.
+        L'ancien refresh token est supprimé : il ne marche qu'une fois (rotation).
+        Les rôles sont relus en base.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Nouveaux jetons
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Refresh token inconnu, déjà utilisé ou expiré
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Refresh token invalide ou expiré }
+
+  /v1/auth/logout:
+    post:
+      summary: Se déconnecter
+      description: Supprime le refresh token. Le JWT en cours reste valable jusqu'à son expiration (15 min max).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "204":
+          description: Déconnecté (aucun contenu)
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
 
-    
+components:
+
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: client@marketchicken.com }
+        password: { type: string, format: password, example: "********" }
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          description: 64 caractères hexadécimaux aléatoires (ce n'est pas un JWT)
+          example: 9f3c2a7e1b0d48c6a5f2e9d1c7b3a8e4f0d6c2b9a1e7f3d5c8b2a6e0f4d1c9b7
+
+    Tokens:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT à envoyer dans "Authorization Bearer" (15 min)
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        refreshToken:
+          type: string
+          description: À garder de côté pour POST /v1/auth/refresh (7 jours)
+          example: 9f3c2a7e1b0d48c6a5f2e9d1c7b3a8e4f0d6c2b9a1e7f3d5c8b2a6e0f4d1c9b7
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+  responses:
+    BadRequest:
+      description: Requête invalide (champ manquant ou JSON mal formé)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
