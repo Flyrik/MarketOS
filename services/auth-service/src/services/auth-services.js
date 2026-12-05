@@ -17,6 +17,12 @@ async function login(email, password) {
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     throw new Error('Invalid credentials')
   }
+  // 2FA active : le mot de passe est bon, mais pas encore de vrais jetons.
+  // mfaToken = "mot de passe OK, il manque le code" : 5 min, autre iss (Kong le refuse), pas de rôles
+  if (user.totp_enabled) {
+    const mfaToken = jwt.sign({ sub: user.id, iss: 'market-auth-mfa' }, process.env.JWT_SECRET, { expiresIn: '5m' })
+    return { mfaRequired: true, mfaToken }
+  }
   const roles = await repo.getRoles(user.id)
   // 2 jetons : le JWT (15 min, pour chaque requête) + le refresh token (7 j, pour renouveler le JWT)
   return { token: signAccessToken(user.id, roles), refreshToken: await createRefreshToken(user.id) }
@@ -95,4 +101,24 @@ async function enable2fa(userId, code) {
   await repo.enableTotp(userId)
 }
 
-module.exports = { login, register, refresh, logout, setup2fa, enable2fa }
+// 2e étape du login quand la 2FA est active : mfaToken (mot de passe déjà vérifié) + code de l'appli → vrais jetons
+async function verify2fa(mfaToken, code) {
+  let payload
+  try {
+    // issuer : n'accepte QUE un mfaToken (pas un vrai JWT d'accès), et refuse s'il a expiré (5 min)
+    payload = jwt.verify(mfaToken, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'market-auth-mfa' })
+  } catch {
+    throw new Error('Invalid 2FA code')
+  }
+  const user = await repo.findById(payload.sub)
+  if (!user || !user.totp_enabled) throw new Error('Invalid 2FA code')
+
+  if (!/^\d{6}$/.test(String(code))) throw new Error('Invalid 2FA code')
+  const { valid } = await verify({ secret: user.totp_secret, token: String(code) })
+  if (!valid) throw new Error('Invalid 2FA code')
+
+  // Comme un login normal : les vrais jetons
+  const roles = await repo.getRoles(user.id)
+  return { token: signAccessToken(user.id, roles), refreshToken: await createRefreshToken(user.id) }
+}
+module.exports = { login, register, refresh, logout, setup2fa, enable2fa, verify2fa }
