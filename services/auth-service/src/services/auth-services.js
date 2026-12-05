@@ -1,6 +1,9 @@
 const repo = require('../repositories/auth-repositories')
 const jwt = require('jsonwebtoken')
 const bcrypt = require('bcryptjs')  
+const { generateSecret, generateURI, verify } = require('otplib')
+const QRCode = require('qrcode')
+
 
 const crypto = require('crypto')  
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex')
@@ -55,4 +58,41 @@ async function logout(refreshToken) {
   await repo.deleteRefreshToken(hashToken(refreshToken))
 }
 
-module.exports = { login, register, refresh, logout }
+// DOUBLE AUTHENTIFICATION (2FA, TOTP)
+
+// Étape 1 de l'activation : crée le secret et renvoie le QR code à scanner.
+// La 2FA n'est PAS encore active : elle le sera quand l'utilisateur prouvera qu'il a scanné (enable2fa).
+async function setup2fa(userId) {
+  const user = await repo.findById(userId)
+  if (!user) throw new Error('User not found')
+  // Remplacer le secret d'une 2FA active bloquerait l'utilisateur : son téléphone garde l'ancien
+  if (user.totp_enabled) throw new Error('2FA already enabled')
+
+  const secret = generateSecret()
+  await repo.saveTotpSecret(userId, secret)
+
+  // otpauth://totp/Market:email?secret=...&issuer=Market → ce que le QR code contient
+  const uri = generateURI({ issuer: 'Market', label: user.email, secret })
+  const qrCode = await QRCode.toDataURL(uri) // image PNG prête pour <img src="...">
+
+  return { qrCode, secret }
+}
+
+// Étape 2 de l'activation : l'utilisateur tape le code de son appli.
+// Code bon = il a bien scanné le QR code → on active la 2FA (sinon il se bloquerait dehors).
+async function enable2fa(userId, code) {
+  const user = await repo.findById(userId)
+  if (!user) throw new Error('User not found')
+  if (user.totp_enabled) throw new Error('2FA already enabled')
+  if (!user.totp_secret) throw new Error('2FA not set up') // il faut passer par setup2fa d'abord
+
+  // verify plante (au lieu de répondre "faux") si le code n'a pas 6 chiffres : on vérifie le format avant
+  if (!/^\d{6}$/.test(String(code))) throw new Error('Invalid 2FA code')
+  // verify (otplib v13) est asynchrone et renvoie un objet { valid } : tester l'objet lui-même serait toujours vrai
+  const { valid } = await verify({ secret: user.totp_secret, token: String(code) })
+  if (!valid) throw new Error('Invalid 2FA code')
+
+  await repo.enableTotp(userId)
+}
+
+module.exports = { login, register, refresh, logout, setup2fa, enable2fa }
