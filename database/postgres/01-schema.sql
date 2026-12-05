@@ -96,7 +96,10 @@ CREATE TABLE IF NOT EXISTS auth.users (
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Pour l'authentification à deux facteurs (2FA) avec TOTP (Time-based One-Time Password)
+    totp_secret TEXT DEFAULT NULL, -- vide tant que la 2FA n'a jamais été demandée
+    totp_enabled BOOLEAN NOT NULL DEFAULT FALSE -- désactivée par défaut
 );
 
 -- Table pour stocker les tokens de rafraîchissement (refresh tokens) pour l'authentification.
