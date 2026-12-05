@@ -108,6 +108,8 @@ Plus de détails : [aide/architecture.md](aide/architecture.md).
 |---|---|
 | http://localhost:8000 | API (via Kong) |
 | http://localhost:8100/metrics | Métriques Prometheus de Kong |
+| http://localhost:9090 | Prometheus (collecte des métriques) |
+| http://localhost:3000 | Grafana : dashboard « Market : plateforme » (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD`) |
 | http://localhost:9101 | Console du stockage objet (RustFS) |
 | localhost:5432 / localhost:27017 | PostgreSQL / MongoDB (accès local uniquement) |
 
@@ -129,6 +131,21 @@ Rôles : `admin`, `catalog_manager`, `analyst`, `logistics`, `service_account`,
 pour commander. Ils ne voient que leurs propres commandes.
 
 La matrice complète des droits : [docs/rbac.md](docs/rbac.md).
+
+### Double authentification (bonus)
+
+Chaque utilisateur peut activer un code à 6 chiffres (TOTP, compatible Google
+Authenticator), en plus du mot de passe :
+
+1. **Activer** (connecté) : `POST /v1/auth/2fa/setup` → un QR code à scanner,
+   puis `POST /v1/auth/2fa/enable` avec le premier code de l'appli.
+2. **Se connecter** ensuite : `POST /v1/auth/login` renvoie un `mfaToken` au
+   lieu des jetons, puis `POST /v1/auth/2fa/verify` avec le `mfaToken` et le
+   code → JWT + refresh token.
+
+Le `mfaToken` dure 5 minutes et ne donne accès à rien d'autre (Kong le refuse).
+Détails : contrat [openapi.yaml](services/auth-service/openapi.yaml) et note 9
+de la [matrice](docs/rbac.md).
 
 ### Comptes de test
 
@@ -187,6 +204,7 @@ scripts/          requêtes de démonstration (EXPLAIN)
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
 | 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
-| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles et refresh token, contrats OpenAPI d'auth et orders | service paiement, Saga, circuit breaker, Prometheus + Grafana, rôles dans catalog et inventory |
+| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | service paiement, Saga, circuit breaker |
 | 4. Temps réel | — | Kafka, Spark Structured Streaming, alertes |
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
+| Bonus | double authentification (TOTP) | prédiction |
