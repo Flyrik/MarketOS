@@ -1,7 +1,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Contrat de l'API Authentification (service auth).
 # Écrit après le code (code first) : il sert désormais de référence.
-# Toutes ces routes sont PUBLIQUES (pas de JWT) : c'est ici qu'on obtient le jeton.
+# Les routes sont PUBLIQUES (pas de JWT) : c'est ici qu'on obtient le jeton.
+# Sauf /2fa/setup et /2fa/enable : JWT obligatoire, vérifié par auth-service (pas par Kong).
 # ─────────────────────────────────────────────────────────────────────────────
 openapi: 3.0.3
 
@@ -13,11 +14,13 @@ info:
     Le JWT dure 15 min et contient sub (id du compte), roles et exp, sans donnée personnelle.
     Le refresh token dure 7 jours, est stocké haché en base et change à chaque utilisation (rotation).
     Chaque refus 401 est écrit dans les logs.
+    Double authentification (bonus, TOTP) : une fois activée, le login renvoie un mfaToken
+    au lieu des jetons, et les jetons ne sont donnés qu'après un code valide (POST /v1/auth/2fa/verify).
 
 servers:
-  - url: http://localhost:8000          # via Kong 
+  - url: http://localhost:8000          # via Kong
 
-# Aucune route de ce service ne demande de JWT
+# Par défaut, aucune route de ce service ne demande de JWT (exceptions : /2fa/setup et /2fa/enable)
 security: []
 
 paths:
@@ -49,7 +52,10 @@ paths:
   /v1/auth/login:
     post:
       summary: Se connecter
-      description: Renvoie un JWT (15 min) et un refresh token (7 jours).
+      description: >
+        Renvoie un JWT (15 min) et un refresh token (7 jours).
+        Si la double authentification est active, renvoie à la place un mfaToken :
+        il faut alors envoyer le code de l'appli à POST /v1/auth/2fa/verify.
       requestBody:
         required: true
         content:
@@ -58,11 +64,13 @@ paths:
               $ref: "#/components/schemas/Credentials"
       responses:
         "200":
-          description: Connexion réussie
+          description: Mot de passe correct. Soit les jetons, soit (2FA active) un mfaToken
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Tokens"
+                oneOf:
+                  - $ref: "#/components/schemas/Tokens"
+                  - $ref: "#/components/schemas/MfaRequired"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -117,8 +125,111 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  # ── Double authentification (bonus, TOTP) ─────────────────────────────────
+
+  /v1/auth/2fa/setup:
+    post:
+      summary: Préparer la double authentification
+      description: >
+        Crée un secret pour le compte connecté (le sub du JWT, jamais le body) et renvoie
+        le QR code à scanner avec Google Authenticator. La 2FA n'est pas encore active :
+        il faut confirmer avec POST /v1/auth/2fa/enable.
+        Rôles : admin, catalog_manager, analyst, logistics, customer (pas service_account).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: QR code et secret (à saisir à la main si le QR code ne peut pas être scanné)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorSetup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: La 2FA est déjà activée (refaire le setup bloquerait l'utilisateur)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: La double authentification est déjà activée }
+
+  /v1/auth/2fa/enable:
+    post:
+      summary: Activer la double authentification
+      description: >
+        Le premier code de l'appli prouve que le QR code a bien été scanné.
+        À partir de là, chaque login demandera un code.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeRequest"
+      responses:
+        "204":
+          description: 2FA activée (aucun contenu)
+        "400":
+          description: Code invalide, ou setup pas encore fait
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                code:
+                  value: { error: Invalid 2FA code }
+                setup:
+                  value: { error: 2FA not set up }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: La 2FA est déjà activée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/auth/2fa/verify:
+    post:
+      summary: Terminer le login avec le code 2FA
+      description: >
+        2e étape du login quand la 2FA est active. Le mfaToken (reçu au login) prouve
+        que le mot de passe a déjà été vérifié. Même message d'erreur quel que soit le
+        problème (jeton expiré, mauvais code) pour ne rien révéler. Chaque refus est loggé.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyRequest"
+      responses:
+        "200":
+          description: Code correct, connexion réussie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Code invalide, ou mfaToken invalide ou expiré (5 min)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Code invalide ou expiré }
+
 
 components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Le JWT reçu au login (15 min). Un mfaToken n'est pas accepté (aucun rôle → 403).
 
   schemas:
     Credentials:
@@ -149,6 +260,43 @@ components:
           description: À garder de côté pour POST /v1/auth/refresh (7 jours)
           example: 9f3c2a7e1b0d48c6a5f2e9d1c7b3a8e4f0d6c2b9a1e7f3d5c8b2a6e0f4d1c9b7
 
+    MfaRequired:
+      type: object
+      description: Réponse du login quand la 2FA est active
+      properties:
+        mfaRequired: { type: boolean, example: true }
+        mfaToken:
+          type: string
+          description: >
+            Ticket temporaire (5 min) qui prouve que le mot de passe est correct.
+            Il ne donne accès à rien d'autre : Kong le refuse (iss market-auth-mfa), il n'a aucun rôle.
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+
+    TwoFactorSetup:
+      type: object
+      properties:
+        qrCode:
+          type: string
+          description: Image PNG du QR code, à afficher directement dans une balise img
+          example: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...
+        secret:
+          type: string
+          description: Le même secret en texte (base32), pour une saisie manuelle dans l'appli
+          example: OLZLN655SE2UBJ4OH35UFQAMISAJNJ6U
+
+    CodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[0-9]{6}$", example: "482913", description: Code à 6 chiffres de l'appli }
+
+    VerifyRequest:
+      type: object
+      required: [mfaToken, code]
+      properties:
+        mfaToken: { type: string, example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... }
+        code: { type: string, pattern: "^[0-9]{6}$", example: "482913" }
+
     Error:
       type: object
       properties:
@@ -157,6 +305,16 @@ components:
   responses:
     BadRequest:
       description: Requête invalide (champ manquant ou JSON mal formé)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: JWT absent, invalide ou expiré
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Rôle non autorisé (service_account, ou un mfaToken qui n'a aucun rôle)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
