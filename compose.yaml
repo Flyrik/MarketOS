@@ -302,6 +302,33 @@ services: #nos services (conteneurs) à lancer
       interval: 10s
       timeout: 10s
       retries: 10
+
+      
+  kafka-connect:
+    image: quay.io/debezium/connect:2.7.3.Final
+    container_name: market-kafka-connect
+    restart: unless-stopped
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: market-connect
+      # Kafka Connect range sa propre config dans 3 topics internes
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets      # où il en est dans le journal : reprend là après un redémarrage
+      STATUS_STORAGE_TOPIC: _connect_status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      # Permet d'écrire ${env:DEBEZIUM_DB_PASSWORD} dans la config du connecteur (aucun secret dans le repo)
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8083:8083"     # son API, pour voir l'état du connecteur
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
 volumes:
   postgres_data:
   mongo_data:
