@@ -8,6 +8,8 @@
 | `POST /v1/auth/register` | Public | — | — | — | — | — | Public ¹ |
 | `POST /v1/auth/login` | Public | Public | Public | Public | Public | — ² | Public |
 | `POST /v1/auth/refresh`, `/v1/auth/logout` (avec le refresh token) | Public | Public | Public | Public | Public | — ² | Public |
+| `POST /v1/auth/2fa/setup`, `/v1/auth/2fa/enable` : activer la 2FA ⁹ | Public ¹⁰ | E (la sienne) | E (la sienne) | E (la sienne) | E (la sienne) | — | E (la sienne) |
+| `POST /v1/auth/2fa/verify` : code 2FA au login (avec le `mfaToken`) | Public | Public | Public | Public | Public | — ² | Public |
 | `POST /v1/admin/users`, `/v1/admin/roles` *(à venir)* | Jeton | E | — | — | — | — | — |
 | **CATALOGUE** — `services/catalog` (GraphQL, `POST /graphql`) | | | | | | | |
 | `query products`, `query product` : lire le catalogue | Public | L | L | L | L | L | L (même sans jeton) |
@@ -45,6 +47,8 @@
 6. **deleteProduct** archive le produit (statut `inactive`) au lieu de l'effacer : un produit déjà commandé doit rester lisible depuis les commandes passées.
 7. **Lire le stock** : `catalog_manager` en a besoin pour afficher le stock dans l'onglet Catalogue, `service_account` pour le consommateur Kafka qui détecte les ruptures. Le client du site n'y a pas accès.
 8. **Enregistrer un paiement** est réservé à `service_account` (slide 11), même pour `admin` : un paiement n'existe qu'à l'intérieur d'une commande, donc seul le service orders l'enregistre.
+9. **Double authentification (bonus)** : tout utilisateur humain peut l'activer, **uniquement sur son propre compte** (l'id vient du `sub` du JWT, jamais du body). Une fois active, le login renvoie un `mfaToken` (5 min, sans rôle, `iss` différent : refusé par Kong) au lieu des jetons ; les vrais jetons ne sont donnés qu'après un code valide sur `/2fa/verify`. `service_account` est exclu : un programme n'a pas de téléphone.
+10. **`/v1/auth` est public dans Kong** (il faut pouvoir se connecter sans jeton). Pour `/2fa/setup` et `/2fa/enable`, c'est donc **auth-service** qui vérifie le JWT (`requireRole`) : sans jeton 401, `mfaToken` ou `service_account` 403.
 
 ## Où chaque contrôle est fait
 
