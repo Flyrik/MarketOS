@@ -267,6 +267,38 @@ services: #nos services (conteneurs) à lancer
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: market-kafka
+    restart: unless-stopped
+    environment:
+      # Mode KRaft : un seul conteneur, plus besoin de ZooKeeper
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 3 portes : INTERNAL pour les conteneurs (kafka:9092), EXTERNAL pour ton PC (localhost:9094),
+      # CONTROLLER pour la gestion interne de Kafka
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Un seul serveur Kafka : pas de copie des données sur d'autres serveurs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
 volumes:
   postgres_data:
   mongo_data:
@@ -274,3 +306,4 @@ volumes:
   catalog_test_node_modules:
   prometheus_data:
   grafana_data:
+  kafka_data: 
