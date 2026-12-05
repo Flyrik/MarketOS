@@ -252,9 +252,24 @@ services: #nos services (conteneurs) à lancer
       - "127.0.0.1:9090:9090"    # la page web de Prometheus
     depends_on:
       - kong
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: market-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Define GRAFANA_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
 volumes:
   postgres_data:
   mongo_data:
   object_storage_data:
   catalog_test_node_modules:
   prometheus_data:
+  grafana_data:
