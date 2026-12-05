@@ -92,11 +92,8 @@ async function enable2fa(userId, code) {
   if (user.totp_enabled) throw new Error('2FA already enabled')
   if (!user.totp_secret) throw new Error('2FA not set up') // il faut passer par setup2fa d'abord
 
-  // verify plante (au lieu de répondre "faux") si le code n'a pas 6 chiffres : on vérifie le format avant
-  if (!/^\d{6}$/.test(String(code))) throw new Error('Invalid 2FA code')
-  // verify (otplib v13) est asynchrone et renvoie un objet { valid } : tester l'objet lui-même serait toujours vrai
-  const { valid } = await verify({ secret: user.totp_secret, token: String(code) })
-  if (!valid) throw new Error('Invalid 2FA code')
+  // await obligatoire : sans lui, on n'attend pas le résultat et un mauvais code activerait quand même la 2FA
+  await checkCode(user.totp_secret, code) // lance une exception si le code est invalide (fonction en dessous)
 
   await repo.enableTotp(userId)
 }
@@ -113,12 +110,21 @@ async function verify2fa(mfaToken, code) {
   const user = await repo.findById(payload.sub)
   if (!user || !user.totp_enabled) throw new Error('Invalid 2FA code')
 
-  if (!/^\d{6}$/.test(String(code))) throw new Error('Invalid 2FA code')
-  const { valid } = await verify({ secret: user.totp_secret, token: String(code) })
-  if (!valid) throw new Error('Invalid 2FA code')
+  await checkCode(user.totp_secret, code) // lance une exception si le code est invalide (fonction en dessous)
 
   // Comme un login normal : les vrais jetons
   const roles = await repo.getRoles(user.id)
   return { token: signAccessToken(user.id, roles), refreshToken: await createRefreshToken(user.id) }
 }
+
+// Vérifie un code 2FA (utilisée par enable2fa et verify2fa). Ne renvoie rien si le code est bon,
+async function checkCode(secret, code) {
+  // Format d'abord : verify plante (au lieu de répondre "faux") si le code n'a pas exactement 6 chiffres
+  if (!/^\d{6}$/.test(String(code))) throw new Error('Invalid 2FA code')
+  // otplib refait le calcul secret + heure actuelle et compare avec le code tapé.
+  // v13 : verify est asynchrone et renvoie un objet { valid } (tester l'objet lui-même serait toujours vrai)
+  const { valid } = await verify({ secret, token: String(code) })
+  if (!valid) throw new Error('Invalid 2FA code')
+}
+
 module.exports = { login, register, refresh, logout, setup2fa, enable2fa, verify2fa }
