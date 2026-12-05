@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { graphql } from 'graphql'
-import { createSchema } from 'graphql-yoga'
-import { createResolvers, typeDefs } from '../src/server.js'
+import jwt from 'jsonwebtoken'
+import { createApp } from '../src/server.js'
 
-function createTestApi(initialProducts = []) {
+const JWT_SECRET = 'test-secret'
+process.env.JWT_SECRET = JWT_SECRET
+
+// Fabrique un jeton comme le ferait auth-service
+function tokenFor(roles, payload = {}) {
+  return jwt.sign({ sub: 42, roles, iss: 'market-auth', ...payload }, JWT_SECRET, payload.exp ? {} : { expiresIn: '15m' })
+}
+
+function createTestApi(initialProducts = [], { roles = ['catalog_manager'] } = {}) {
   const products = structuredClone(initialProducts)
   let nextProductId = Math.max(0, ...products.map(({ product_id }) => product_id))
   const catalog = {
@@ -50,12 +57,21 @@ function createTestApi(initialProducts = []) {
       return { value: nextProductId }
     },
   }
-  const schema = createSchema({ typeDefs, resolvers: createResolvers(catalog, sequences) })
+  const yoga = createApp({ catalog, sequences })
+  const defaultAuthorization = roles ? `Bearer ${tokenFor(roles)}` : null
 
   return {
     products,
-    execute(source, variableValues) {
-      return graphql({ schema, source, variableValues })
+    // Envoie une vraie requête HTTP à l'API (sans réseau) et renvoie { status, data, errors }
+    async execute(query, variables, authorization = defaultAuthorization) {
+      const headers = { 'content-type': 'application/json' }
+      if (authorization) headers.authorization = authorization
+      const response = await yoga.fetch('http://localhost/graphql', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ query, variables }),
+      })
+      return { status: response.status, ...(await response.json()) }
     },
   }
 }
@@ -236,4 +252,83 @@ test('archives and deletes by marking products inactive without removing them', 
   assert.equal(deleted.errors, undefined)
   assert.deepEqual(plain(deleted.data.deleteProduct), { productId: 2, status: 'inactive' })
   assert.equal(api.products.length, 2)
+})
+
+// ---- Droits d'accès (docs/rbac.md) ----
+
+const mutations = {
+  createProduct: 'mutation { createProduct(input: { name: "X", category: "filets", priceCents: 100 }) { productId } }',
+  updateProduct: 'mutation { updateProduct(productId: 1, input: { priceCents: 1 }) { productId } }',
+  archiveProduct: 'mutation { archiveProduct(productId: 1) { productId } }',
+  deleteProduct: 'mutation { deleteProduct(productId: 1) { productId } }',
+}
+
+test('reading the catalog is public', async () => {
+  const api = createTestApi(existingProducts, { roles: null })
+  const result = await api.execute('query { products { productId } product(productId: 1) { name } }')
+
+  assert.equal(result.status, 200)
+  assert.equal(result.errors, undefined)
+  assert.equal(result.data.product.name, 'Poulet fermier')
+})
+
+test('every mutation answers 401 without a valid token and changes nothing', async (t) => {
+  t.mock.method(console, 'log', () => {})
+  const invalidTokens = [
+    ['no token', null],
+    ['not a bearer token', 'Basic abc'],
+    ['wrong signature', `Bearer ${jwt.sign({ sub: 42, roles: ['admin'] }, 'other-secret')}`],
+    ['expired token', `Bearer ${tokenFor(['admin'], { exp: Math.floor(Date.now() / 1000) - 60 })}`],
+  ]
+
+  for (const [name, query] of Object.entries(mutations)) {
+    for (const [label, authorization] of invalidTokens) {
+      await t.test(`${name} – ${label}`, async () => {
+        const api = createTestApi(existingProducts)
+        const result = await api.execute(query, undefined, authorization)
+
+        assert.equal(result.status, 401)
+        assert.equal(result.errors[0].extensions.code, 'UNAUTHENTICATED')
+        assert.deepEqual(api.products, existingProducts)
+      })
+    }
+  }
+})
+
+test('every mutation answers 403 for roles other than admin and catalog_manager', async (t) => {
+  t.mock.method(console, 'log', () => {})
+  for (const role of ['analyst', 'logistics', 'service_account', 'customer']) {
+    for (const [name, query] of Object.entries(mutations)) {
+      await t.test(`${name} – ${role}`, async () => {
+        const api = createTestApi(existingProducts, { roles: [role] })
+        const result = await api.execute(query)
+
+        assert.equal(result.status, 403)
+        assert.equal(result.errors[0].extensions.code, 'FORBIDDEN')
+        assert.deepEqual(api.products, existingProducts)
+      })
+    }
+  }
+})
+
+test('admin and catalog_manager can write', async () => {
+  for (const role of ['admin', 'catalog_manager']) {
+    const api = createTestApi(existingProducts, { roles: [role] })
+    const result = await api.execute(mutations.createProduct)
+
+    assert.equal(result.status, 200)
+    assert.equal(result.errors, undefined)
+    assert.equal(result.data.createProduct.productId, 3)
+  }
+})
+
+test('each refusal is written to the logs', async (t) => {
+  const log = t.mock.method(console, 'log', () => {})
+  const api = createTestApi(existingProducts, { roles: ['analyst'] })
+  await api.execute(mutations.archiveProduct)
+
+  const line = JSON.parse(log.mock.calls.at(-1).arguments[0])
+  assert.equal(line.status, 403)
+  assert.equal(line.user, 42)
+  assert.equal(line.action, 'mutation archiveProduct')
 })
