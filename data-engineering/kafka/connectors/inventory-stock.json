@@ -1,0 +1,17 @@
+
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "plugin.name": "pgoutput",
+  "publication.name": "dbz_publication",
+  "publication.autocreate.mode": "disabled",
+  "slot.name": "dbz_inventory_stock",
+  "database.hostname": "postgres",
+  "database.port": "5432",
+  "database.dbname": "market",
+  "database.user": "debezium_svc",
+  "database.password": "${env:DEBEZIUM_DB_PASSWORD}",
+  "table.include.list": "inventory.stock",
+  "topic.prefix": "market",
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "1"
+}
