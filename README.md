@@ -211,6 +211,7 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | [ADR-001](docs/adr/ADR-001-postgres.md) | PostgreSQL pour les commandes et le stock |
 | [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
 | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
+| [ADR-005](docs/adr/ADR-005-kafka-debezium-cdc.md) | Kafka et Debezium (CDC) pour les événements de stock |
 
 ## Avancement
 
