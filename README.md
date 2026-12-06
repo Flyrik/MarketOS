@@ -102,6 +102,18 @@ Kong — API gateway (:8000)        vérifie le JWT (401), limite les appels (42
   tables d'un autre. Les liens entre services (`product_id`, `order_id`,
   `user_id`) n'ont pas de clé étrangère, c'est le code qui les vérifie.
 
+**Temps réel (volet 4)** : les changements du stock partent vers Kafka sans
+toucher au code des services (CDC) :
+
+```
+UPDATE inventory.stock → journal PostgreSQL (WAL) → Debezium (Kafka Connect)
+                       → topic Kafka market.inventory.stock → Spark Structured Streaming
+```
+
+Si Kafka Connect s'arrête, PostgreSQL garde les changements non lus et Kafka
+Connect reprend là où il s'était arrêté. Détails :
+[data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
+
 Plus de détails : [aide/architecture.md](aide/architecture.md).
 
 | Adresse | Quoi |
@@ -110,6 +122,8 @@ Plus de détails : [aide/architecture.md](aide/architecture.md).
 | http://localhost:8100/metrics | Métriques Prometheus de Kong |
 | http://localhost:9090 | Prometheus (collecte des métriques) |
 | http://localhost:3000 | Grafana : dashboard « Market : plateforme » (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD`) |
+| http://localhost:8083/connectors/inventory-stock/status | État du connecteur Debezium (Kafka Connect) |
+| localhost:9094 | Kafka, depuis ta machine (les conteneurs utilisent `kafka:9092`) |
 | http://localhost:9101 | Console du stockage objet (RustFS) |
 | localhost:5432 / localhost:27017 | PostgreSQL / MongoDB (accès local uniquement) |
 
@@ -205,6 +219,6 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
 | 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
 | 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | service paiement, Saga, circuit breaker |
-| 4. Temps réel | — | Kafka, Spark Structured Streaming, alertes |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée | Spark Structured Streaming (fenêtres, watermark, checkpoint, exactly-once), alerte rupture de stock, lag dans Grafana, ADR |
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
 | Bonus | double authentification (TOTP) | prédiction |
