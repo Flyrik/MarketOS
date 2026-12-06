@@ -329,6 +329,28 @@ services: #nos services (conteneurs) à lancer
         condition: service_healthy
       postgres:
         condition: service_healthy
+    healthcheck:
+      # prêt = son API répond (il met ~30 s à démarrer : c'est du Java)
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # Enregistre le connecteur Debezium au démarrage, puis s'arrête.
+  # Au lieu de taper à la main une commande curl pour enregistrer le connecteur Debezium, on le fait automatiquement au démarrage.
+  # Il va juste attendre que Kafka Connect soit prêt, puis envoyer la config du connecteur Debezium. ( depends_on avec condition: service_healthy )
+  kafka-connect-init:
+    image: curlimages/curl:8.11.1
+    restart: "no"
+    volumes:
+      - ./data-engineering/kafka/connectors:/connectors:ro
+    command: ["-fsS", "-X", "PUT", "-H", "Content-Type: application/json",
+              "--data-binary", "@/connectors/inventory-stock.json",
+              "http://kafka-connect:8083/connectors/inventory-stock/config"]
+    depends_on:
+      kafka-connect:
+        condition: service_healthy
 volumes:
   postgres_data:
   mongo_data:

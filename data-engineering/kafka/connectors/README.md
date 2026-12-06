@@ -9,7 +9,7 @@ pour détecter les ruptures de stock proches.
 UPDATE stock → journal Postgres (WAL) → Debezium (Kafka Connect) → topic market.inventory.stock → Spark
 ```
 
-Le JSON n'accepte pas de commentaires : chaque clé est expliquée ici.
+
 
 | Clé | Rôle |
 |---|---|
@@ -26,7 +26,10 @@ Le JSON n'accepte pas de commentaires : chaque clé est expliquée ici.
 
 ## Enregistrer le connecteur
 
-Depuis la racine du projet, une fois `kafka-connect` démarré :
+**Automatique** : au `docker compose up`, le service `kafka-connect-init` attend que
+`kafka-connect` soit prêt (healthcheck), envoie ce fichier, puis s'arrête.
+
+À la main (après une modification du JSON, sans tout relancer), depuis la racine du projet :
 
 ```powershell
 docker compose up -d kafka-connect
