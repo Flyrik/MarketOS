@@ -1,6 +1,9 @@
 import { NavLink } from 'react-router'
-import { NAV_SECTIONS } from '../../app/navigation.js'
+import { LogOut } from 'lucide-react'
+import { navSectionsFor } from '../../app/navigation.js'
 import { useServiceHealth } from '../../lib/queries.js'
+import { logout, useSession } from '../../lib/auth/session.js'
+import { can, primaryRoleLabel } from '../../lib/auth/permissions.js'
 import styles from './Sidebar.module.css'
 
 function Logo() {
@@ -13,7 +16,7 @@ function Logo() {
 }
 
 function PlatformStatus() {
-  const services = useServiceHealth()
+  const services = useServiceHealth().filter((service) => !service.unchecked)
   const checked = services.filter((service) => !service.isPending)
   const upCount = checked.filter((service) => service.up).length
   const allUp = checked.length === services.length && upCount === services.length
@@ -38,7 +41,30 @@ function PlatformStatus() {
   )
 }
 
+function UserCard() {
+  const { claims, email } = useSession()
+  const initials = (email ?? '?').slice(0, 2).toUpperCase()
+  return (
+    <div className={styles.user}>
+      <span className={styles.avatar} aria-hidden>
+        {initials}
+      </span>
+      <span className={styles.userText}>
+        <span className={styles.userEmail} title={email ?? undefined}>
+          {email ?? 'Session active'}
+        </span>
+        <span className={styles.userRole}>{primaryRoleLabel(claims)}</span>
+      </span>
+      <button type="button" className={styles.logout} onClick={() => logout()} aria-label="Se déconnecter" title="Se déconnecter">
+        <LogOut aria-hidden />
+      </button>
+    </div>
+  )
+}
+
 export function Sidebar({ open, onClose }) {
+  const { claims } = useSession()
+  const sections = navSectionsFor(claims)
   return (
     <>
       <div className={`${styles.scrim} ${open ? styles.scrimVisible : ''}`} onClick={onClose} aria-hidden />
@@ -52,7 +78,7 @@ export function Sidebar({ open, onClose }) {
         </div>
 
         <nav className={styles.nav}>
-          {NAV_SECTIONS.map((section) => (
+          {sections.map((section) => (
             <div key={section.label} className={styles.section}>
               <p className={styles.sectionLabel}>{section.label}</p>
               <ul className={styles.list}>
@@ -84,7 +110,8 @@ export function Sidebar({ open, onClose }) {
         </nav>
 
         <div className={styles.footer}>
-          <PlatformStatus />
+          {can(claims, 'platform.status') && <PlatformStatus />}
+          <UserCard />
         </div>
       </aside>
     </>

@@ -11,20 +11,35 @@ npm install
 npm run dev
 ```
 
-L'application tourne sur `http://localhost:5173`. En développement, Vite relaie
-les appels vers les services (voir `vite.config.js`) :
+L'application tourne sur `http://localhost:5173`. Toutes les API passent par
+la gateway **Kong** : en développement, Vite relaie `/api` vers
+`http://localhost:8000` (voir `vite.config.js`). Ailleurs, définissez
+`VITE_API_URL`.
 
-| Préfixe front     | Service             | Cible                   |
-|-------------------|---------------------|-------------------------|
-| `/api/catalog`    | Catalogue (GraphQL) | `http://localhost:4000` |
-| `/api/inventory`  | Stock (REST)        | `http://localhost:4001` |
-
-Les services se lancent depuis la racine avec `docker compose up -d`. Si un
-service est arrêté, l'interface reste utilisable et affiche un état « Service
+Lancez d'abord la stack depuis la racine avec `docker compose up -d`. Si un
+service est arrêté, l'interface reste utilisable et affiche « Service
 indisponible » à la place des données concernées.
 
-Pour viser d'autres adresses (gateway, recette), définissez
-`VITE_CATALOG_API_URL` et `VITE_INVENTORY_API_URL`.
+### Connexion
+
+L'écran `/connexion` utilise le service Auth (`/v1/auth`), y compris la double
+authentification. En développement, les comptes de test sont créés par
+`database/postgres/04-users.sh` (admin, catalogue, analyste, logistique,
+client `@marketchicken.com`) avec le mot de passe `TEST_USERS_PASSWORD` du
+fichier `.env`.
+
+- Le JWT d'accès (15 min) reste en mémoire et se renouvelle automatiquement :
+  un 401 déclenche un renouvellement puis une seule nouvelle tentative.
+- Le refresh token (7 j, à usage unique) est gardé dans `localStorage` pour
+  survivre au rechargement. La déconnexion le révoque et vide le cache.
+
+### Droits par rôle
+
+Les menus, boutons et requêtes s'adaptent au rôle du jeton, d'après
+`docs/rbac.md` (`src/lib/auth/permissions.js`). C'est un confort d'affichage :
+la vraie vérification reste faite par Kong (401) et par chaque service (403).
+Un rôle n'envoie jamais une requête qu'il sait refusée, pour ne pas remplir les
+journaux de sécurité des services.
 
 ## Scripts
 
@@ -42,8 +57,9 @@ Pour viser d'autres adresses (gateway, recette), définissez
 | `/`             | Vue d'ensemble : indicateurs, valeur du stock par catégorie, occupation, alertes, services   |
 | `/catalogue`    | Tableau filtrable et triable, fiche produit, création, modification, archivage               |
 | `/stock`        | Occupation des entrepôts, lignes de stock, ajustement des quantités, création d'entrepôt     |
-| `/reservations` | Création multi-lignes atomique (`Idempotency-Key`), confirmation, libération                 |
-| `/services`     | Contrôles `/healthz` toutes les 15 s, feuille de route des briques non livrées               |
+| `/commandes`    | Liste, filtres, création (fiche client d'abord pour un client), changement de statut         |
+| `/services`     | Santé des services sondée via Kong toutes les 30 s, liens Grafana / Prometheus / Kafka Connect |
+| `/connexion`    | Connexion et double authentification                                                         |
 
 Les filtres et la fiche ouverte sont dans l'URL (`/catalogue?statut=all&produit=3`) :
 une vue se partage par simple lien. `Ctrl+K` (`⌘K` sur Mac) ouvre la palette de
@@ -81,10 +97,11 @@ Principes :
 
 ## Limites connues
 
-- Pas encore d'authentification : les contrôles JWT/RBAC viendront avec la
-  Gateway (Phase 2).
-- Le service Stock n'a pas de route de liste des réservations : l'écran
-  Réservations suit les identifiants créés ou retrouvés depuis ce navigateur
-  (`localStorage`) et relit chacun depuis l'API.
-- Les modules Commandes et Paiements apparaissent dans la navigation comme
-  « Phase 2 » tant que leurs services n'existent pas.
+- Les réservations de stock (`/v1/reservations`) et les `/healthz` ne sont
+  volontairement pas exposés par Kong (`docs/rbac.md`, note 5) : le front ne
+  les appelle pas. La santé d'un service est déduite d'un appel léger à travers
+  la gateway.
+- Les commandes ne portent qu'un montant et un statut : le service Commandes
+  n'a pas encore de lignes de produits ni de saga vers le Stock et le Paiement.
+- Le refresh token est dans `localStorage` faute de cookie `HttpOnly` côté
+  service Auth.

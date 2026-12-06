@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Boxes, Plus, SlidersHorizontal, Warehouse } from 'lucide-react'
-import { useAllProducts, useInventoryOverview } from '../../lib/queries.js'
+import { useAllProducts, useInventoryOverview, usePermission } from '../../lib/queries.js'
 import { formatCents, formatNumber } from '../../lib/format.js'
 import { useUrlState } from '../../lib/hooks.js'
 import { nextSort, sortRows } from '../../lib/sort.js'
@@ -29,6 +29,8 @@ export function InventoryPage() {
 
   const inventory = useInventoryOverview()
   const products = useAllProducts()
+  const canWriteStock = usePermission('stock.write')
+  const canWriteWarehouses = usePermission('warehouses.write')
   const lines = useMemo(() => inventory.data?.lines ?? [], [inventory.data])
   const sites = inventory.data?.sites ?? []
 
@@ -49,12 +51,16 @@ export function InventoryPage() {
         description={`Quantités disponibles par entrepôt (service Stock · PostgreSQL). Seuils : critique sous ${STOCK_THRESHOLDS.critical} unités, bas sous ${STOCK_THRESHOLDS.low}.`}
         actions={
           <>
-            <Button icon={Warehouse} onClick={() => setCreatingWarehouse(true)}>
-              Nouvel entrepôt
-            </Button>
-            <Button variant="primary" icon={Plus} onClick={() => setAdjusting('new')} disabled={!sites.length}>
-              Ajouter une ligne
-            </Button>
+            {canWriteWarehouses && (
+              <Button icon={Warehouse} onClick={() => setCreatingWarehouse(true)}>
+                Nouvel entrepôt
+              </Button>
+            )}
+            {canWriteStock && (
+              <Button variant="primary" icon={Plus} onClick={() => setAdjusting('new')} disabled={!sites.length}>
+                Ajouter une ligne
+              </Button>
+            )}
           </>
         }
       />
@@ -132,9 +138,11 @@ export function InventoryPage() {
                     <SortHeader column="valueCents" sort={sort} onSort={onSort} align="right">
                       Valeur
                     </SortHeader>
-                    <th scope="col">
-                      <span className="visually-hidden">Actions</span>
-                    </th>
+                    {canWriteStock && (
+                      <th scope="col">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -152,11 +160,13 @@ export function InventoryPage() {
                         <StockLevelBadge quantity={line.availableQuantity} />
                       </td>
                       <td className={table.cellNum}>{line.valueCents != null ? formatCents(line.valueCents) : '—'}</td>
-                      <td className={table.cellActions}>
-                        <Button size="sm" variant="ghost" icon={SlidersHorizontal} onClick={() => setAdjusting(line)}>
-                          Ajuster
-                        </Button>
-                      </td>
+                      {canWriteStock && (
+                        <td className={table.cellActions}>
+                          <Button size="sm" variant="ghost" icon={SlidersHorizontal} onClick={() => setAdjusting(line)}>
+                            Ajuster
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

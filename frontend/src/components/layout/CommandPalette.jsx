@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ClipboardPlus, CornerDownLeft, Monitor, Moon, Package, PackagePlus, Search, Sun } from 'lucide-react'
-import { NAV_ITEMS } from '../../app/navigation.js'
+import { CornerDownLeft, LogOut, Monitor, Moon, Package, PackagePlus, Search, ShoppingCart, Sun } from 'lucide-react'
+import { navItemsFor } from '../../app/navigation.js'
+import { logout, useSession } from '../../lib/auth/session.js'
+import { can } from '../../lib/auth/permissions.js'
 import { useTheme } from '../../app/context.js'
 import { useAllProducts } from '../../lib/queries.js'
 import { formatCents } from '../../lib/format.js'
@@ -18,13 +20,15 @@ function useCommands(onRun) {
   const navigate = useNavigate()
   const { setPreference } = useTheme()
   const products = useAllProducts()
+  const { claims } = useSession()
 
   return useMemo(() => {
     const go = (to) => () => onRun(() => navigate(to))
     return [
-      ...NAV_ITEMS.map((item) => ({ id: `nav-${item.to}`, group: 'Navigation', label: item.label, icon: item.icon, run: go(item.to) })),
-      { id: 'new-product', group: 'Actions', label: 'Créer un produit', icon: PackagePlus, run: go('/catalogue?nouveau=1') },
-      { id: 'new-reservation', group: 'Actions', label: 'Nouvelle réservation', icon: ClipboardPlus, run: go('/reservations?nouvelle=1') },
+      ...navItemsFor(claims).map((item) => ({ id: `nav-${item.to}`, group: 'Navigation', label: item.label, icon: item.icon, run: go(item.to) })),
+      ...(can(claims, 'catalog.write') ? [{ id: 'new-product', group: 'Actions', label: 'Créer un produit', icon: PackagePlus, run: go('/catalogue?nouveau=1') }] : []),
+      ...(can(claims, 'orders.create') ? [{ id: 'new-order', group: 'Actions', label: 'Nouvelle commande', icon: ShoppingCart, run: go('/commandes?nouvelle=1') }] : []),
+      { id: 'logout', group: 'Actions', label: 'Se déconnecter', icon: LogOut, run: () => onRun(() => logout()) },
       { id: 'theme-light', group: 'Préférences', label: 'Thème clair', icon: Sun, run: () => onRun(() => setPreference('light')) },
       { id: 'theme-dark', group: 'Préférences', label: 'Thème sombre', icon: Moon, run: () => onRun(() => setPreference('dark')) },
       { id: 'theme-system', group: 'Préférences', label: 'Thème du système', icon: Monitor, run: () => onRun(() => setPreference('system')) },
@@ -38,7 +42,7 @@ function useCommands(onRun) {
         run: go(`/catalogue?produit=${product.productId}`),
       })),
     ]
-  }, [navigate, onRun, products.data, setPreference])
+  }, [claims, navigate, onRun, products.data, setPreference])
 }
 
 function PaletteContent({ onClose }) {

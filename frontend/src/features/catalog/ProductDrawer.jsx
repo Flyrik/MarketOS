@@ -15,7 +15,7 @@ function formatAttribute(value) {
   return String(value)
 }
 
-function ProductDetail({ productId, onEdit, onArchive }) {
+function ProductDetail({ productId, canWrite, onEdit, onArchive }) {
   const product = useProduct(productId)
   const stock = useStock()
 
@@ -46,18 +46,21 @@ function ProductDetail({ productId, onEdit, onArchive }) {
         </div>
         <p className={`${styles.drawerPrice} num`}>{formatCents(item.priceCents)}</p>
         {item.description && <p className={styles.drawerDescription}>{item.description}</p>}
-        <div className={styles.drawerActions}>
-          <Button icon={Pencil} onClick={() => onEdit(item)}>
-            Modifier
-          </Button>
-          {item.status === 'active' && (
-            <Button variant="ghost" icon={Archive} onClick={() => onArchive(item)}>
-              Archiver
+        {canWrite && (
+          <div className={styles.drawerActions}>
+            <Button icon={Pencil} onClick={() => onEdit(item)}>
+              Modifier
             </Button>
-          )}
-        </div>
+            {item.status === 'active' && (
+              <Button variant="ghost" icon={Archive} onClick={() => onArchive(item)}>
+                Archiver
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
+      {stock.allowed && (
       <section className={styles.drawerSection} aria-labelledby="drawer-stock">
         <h3 id="drawer-stock" className={styles.drawerSectionTitle}>
           Disponibilité par entrepôt
@@ -80,6 +83,7 @@ function ProductDetail({ productId, onEdit, onArchive }) {
           </ul>
         )}
       </section>
+      )}
 
       <section className={styles.drawerSection} aria-labelledby="drawer-attributes">
         <h3 id="drawer-attributes" className={styles.drawerSectionTitle}>
@@ -119,10 +123,10 @@ function ProductDetail({ productId, onEdit, onArchive }) {
   )
 }
 
-export function ProductDrawer({ productId, name, onClose, onEdit, onArchive }) {
+export function ProductDrawer({ productId, name, canWrite, onClose, onEdit, onArchive }) {
   return (
     <Dialog open={productId !== null} onClose={onClose} placement="right" title={name ?? `Produit #${productId}`} description={productId ? `Fiche produit #${productId}` : undefined}>
-      {productId !== null && <ProductDetail productId={productId} onEdit={onEdit} onArchive={onArchive} />}
+      {productId !== null && <ProductDetail productId={productId} canWrite={canWrite} onEdit={onEdit} onArchive={onArchive} />}
     </Dialog>
   )
 }

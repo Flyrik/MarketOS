@@ -1,7 +1,10 @@
 import { API_BASE, request } from './http.js'
 
-const BASE = `${API_BASE.inventory}/v1`
+const BASE = `${API_BASE}/v1`
 const SERVICE = 'inventory'
+
+// Les réservations (/v1/reservations) ne sont pas exposées par Kong :
+// elles sont appelées par le service Commandes, de service à service (docs/rbac.md, note 5).
 
 export async function listWarehouses({ signal } = {}) {
   const { data } = await request(`${BASE}/warehouses`, { signal, service: SERVICE })
@@ -30,42 +33,6 @@ export async function setStock({ productId, warehouseId, quantity }) {
   const { data } = await request(`${BASE}/stock`, {
     method: 'PUT',
     body: { productId, warehouseId, quantity },
-    service: SERVICE,
-  })
-  return data
-}
-
-/**
- * Réserve plusieurs lignes de façon atomique.
- * La clé d'idempotence doit rester identique pour toutes les tentatives d'une
- * même demande : un nouvel envoi ne décrémente alors pas le stock deux fois.
- */
-export async function createReservation({ orderId, items }, idempotencyKey) {
-  const { data } = await request(`${BASE}/reservations`, {
-    method: 'POST',
-    body: { orderId, items },
-    headers: { 'Idempotency-Key': idempotencyKey },
-    service: SERVICE,
-  })
-  return data
-}
-
-export async function getReservation(reservationId, { signal } = {}) {
-  const { data } = await request(`${BASE}/reservations/${encodeURIComponent(reservationId)}`, { signal, service: SERVICE })
-  return data
-}
-
-export async function confirmReservation(reservationId) {
-  const { data } = await request(`${BASE}/reservations/${encodeURIComponent(reservationId)}/confirm`, {
-    method: 'POST',
-    service: SERVICE,
-  })
-  return data
-}
-
-export async function releaseReservation(reservationId) {
-  const { data } = await request(`${BASE}/reservations/${encodeURIComponent(reservationId)}/release`, {
-    method: 'POST',
     service: SERVICE,
   })
   return data

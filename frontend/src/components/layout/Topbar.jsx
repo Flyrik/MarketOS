@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router'
 import { Menu, Monitor, Moon, Search, Sun } from 'lucide-react'
-import { NAV_ITEMS } from '../../app/navigation.js'
+import { ALL_NAV_ITEMS } from '../../app/navigation.js'
 import { useTheme } from '../../app/context.js'
 import { Button } from '../ui/Button.jsx'
 import { Kbd } from '../ui/Feedback.jsx'
@@ -18,7 +18,7 @@ const isMac = navigator.userAgent.includes('Mac')
 export function Topbar({ onOpenPalette, onOpenNav }) {
   const location = useLocation()
   const { preference, setPreference } = useTheme()
-  const current = NAV_ITEMS.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))
+  const current = ALL_NAV_ITEMS.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))
   const theme = THEME_META[preference]
 
   return (

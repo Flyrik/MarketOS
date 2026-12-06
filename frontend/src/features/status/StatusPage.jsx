@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, CircleX, Clock, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PLANNED_SERVICES } from '../../lib/api/health.js'
+import { CircleCheck, CircleX, Clock, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
+import { PLANNED_SERVICES, PLATFORM_TOOLS } from '../../lib/api/health.js'
 import { useServiceHealth } from '../../lib/queries.js'
 import { formatTime } from '../../lib/format.js'
 import { Badge } from '../../components/ui/Badge.jsx'
@@ -13,6 +13,7 @@ import layout from '../layout.module.css'
 import styles from './StatusPage.module.css'
 
 function ServiceStatus({ service }) {
+  if (service.unchecked) return <Badge title="Votre rôle n’a pas accès à ce service">Non vérifiable</Badge>
   if (service.isPending) return <Badge icon={LoaderCircle}>Vérification…</Badge>
   return service.up ? (
     <Badge tone="success" icon={CircleCheck}>
@@ -28,14 +29,14 @@ function ServiceStatus({ service }) {
 export function StatusPage() {
   const services = useServiceHealth()
   const queryClient = useQueryClient()
-  const checked = services.filter((service) => !service.isPending)
+  const checked = services.filter((service) => !service.isPending && !service.unchecked)
   const down = checked.filter((service) => !service.up)
 
   return (
     <>
       <PageHeader
         title="État des services"
-        description="Contrôle de santé des microservices déployés et feuille de route des briques de la plateforme."
+        description="Disponibilité des microservices, sondés à travers la gateway Kong, et accès aux outils de supervision."
         actions={
           <Button icon={RefreshCw} onClick={() => queryClient.invalidateQueries({ queryKey: ['health'] })}>
             Vérifier maintenant
@@ -48,29 +49,28 @@ export function StatusPage() {
           {down.length ? <CircleX aria-hidden /> : <CircleCheck aria-hidden />}
           <div>
             <p className={styles.bannerTitle}>
-              {checked.length < services.length
+              {services.some((service) => service.isPending)
                 ? 'Vérification en cours…'
                 : down.length
                   ? `${down.length} service${down.length > 1 ? 's' : ''} injoignable${down.length > 1 ? 's' : ''}`
-                  : 'Tous les services déployés répondent'}
+                  : 'Tous les services répondent'}
             </p>
             <p className={styles.bannerText}>
               {down.length
-                ? 'Vérifiez que les conteneurs sont démarrés : docker compose up -d'
-                : 'Contrôle automatique toutes les 15 secondes via les points /healthz.'}
+                ? 'Vérifiez les conteneurs : docker compose ps, puis docker compose logs <service>.'
+                : 'Les points /healthz ne sont pas exposés par Kong : chaque service est sondé par un appel léger à travers la gateway, toutes les 30 secondes.'}
             </p>
           </div>
         </div>
 
         <Card>
-          <CardHeader title="Services déployés" description="Latence mesurée depuis le navigateur, proxy de développement compris" />
+          <CardHeader title="Services" description="Latence mesurée depuis le navigateur, gateway comprise" />
           <CardBody flush>
-            <Table caption="Services déployés">
+            <Table caption="Services">
               <thead>
                 <tr>
                   <th scope="col">Service</th>
-                  <th scope="col">Stockage</th>
-                  <th scope="col">Port</th>
+                  <th scope="col">Périmètre</th>
                   <th scope="col">État</th>
                   <th scope="col" className={table.cellNum}>
                     Latence
@@ -87,8 +87,7 @@ export function StatusPage() {
                       <span className={table.cellPrimary}>{service.name}</span>
                       <span className={styles.protocol}>{service.protocol}</span>
                     </td>
-                    <td className={table.cellSecondary}>{service.storage}</td>
-                    <td className={table.mono}>{service.port}</td>
+                    <td className={table.cellSecondary}>{service.detail}</td>
                     <td>
                       <ServiceStatus service={service} />
                     </td>
@@ -101,33 +100,43 @@ export function StatusPage() {
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader title="Feuille de route" description="Briques prévues par l’architecture, pas encore livrées" />
-          <CardBody flush>
-            <Table caption="Briques prévues">
-              <thead>
-                <tr>
-                  <th scope="col">Brique</th>
-                  <th scope="col">Périmètre</th>
-                  <th scope="col">Échéance</th>
-                  <th scope="col">État</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PLANNED_SERVICES.map((service) => (
-                  <tr key={service.id}>
-                    <td className={table.cellPrimary}>{service.name}</td>
-                    <td className={table.cellSecondary}>{service.detail}</td>
-                    <td className={table.cellSecondary}>{service.phase}</td>
-                    <td>
-                      <Badge icon={Clock}>Non déployé</Badge>
-                    </td>
-                  </tr>
+        <div className={layout.halves}>
+          <Card>
+            <CardHeader title="Supervision" description="Outils de la plateforme, ouverts dans un nouvel onglet" />
+            <CardBody flush>
+              <ul className={styles.tools}>
+                {PLATFORM_TOOLS.map((tool) => (
+                  <li key={tool.id}>
+                    <a href={tool.url} target="_blank" rel="noreferrer" className={styles.tool}>
+                      <span>
+                        <span className={styles.toolName}>{tool.name}</span>
+                        <span className={styles.toolDetail}>{tool.detail}</span>
+                      </span>
+                      <ExternalLink aria-hidden />
+                    </a>
+                  </li>
                 ))}
-              </tbody>
-            </Table>
-          </CardBody>
-        </Card>
+              </ul>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="À venir" description="Briques prévues, pas encore livrées" />
+            <CardBody flush>
+              <ul className={styles.tools}>
+                {PLANNED_SERVICES.map((service) => (
+                  <li key={service.id} className={styles.tool}>
+                    <span>
+                      <span className={styles.toolName}>{service.name}</span>
+                      <span className={styles.toolDetail}>{service.detail}</span>
+                    </span>
+                    <Badge icon={Clock}>Non déployé</Badge>
+                  </li>
+                ))}
+              </ul>
+            </CardBody>
+          </Card>
+        </div>
       </div>
     </>
   )

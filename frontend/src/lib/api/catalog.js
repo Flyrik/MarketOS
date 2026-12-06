@@ -1,6 +1,6 @@
 import { API_BASE, graphql } from './http.js'
 
-const ENDPOINT = `${API_BASE.catalog}/graphql`
+const ENDPOINT = `${API_BASE}/graphql`
 const SERVICE = 'catalog'
 
 const PRODUCT_FIELDS = /* GraphQL */ `

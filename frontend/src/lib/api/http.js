@@ -1,13 +1,13 @@
 /**
- * Client HTTP commun à tous les services.
- * Normalise les erreurs (réseau, HTTP, GraphQL) en une seule classe ApiError,
- * pour que l'interface affiche toujours un message exploitable.
+ * Client HTTP commun à tous les services (via la gateway Kong).
+ * - Ajoute le JWT de la session, le renouvelle et rejoue la requête une fois
+ *   en cas de 401.
+ * - Normalise toutes les erreurs (réseau, HTTP, GraphQL, formats d'erreur des
+ *   différents services) en une seule classe ApiError.
  */
+import { clearSession, getAccessToken, refreshSession } from '../auth/session.js'
 
-export const API_BASE = {
-  catalog: import.meta.env.VITE_CATALOG_API_URL ?? '/api/catalog',
-  inventory: import.meta.env.VITE_INVENTORY_API_URL ?? '/api/inventory',
-}
+export { API_BASE } from './config.js'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 
@@ -20,23 +20,38 @@ export class ApiError extends Error {
     this.service = service
   }
 
-  /** Le service est injoignable (arrêté, proxy en erreur, délai dépassé). */
+  /** Le service est injoignable (arrêté, gateway en erreur, délai dépassé). */
   get isUnavailable() {
     return this.code === 'NETWORK_ERROR' || this.code === 'TIMEOUT' || this.status === 502 || this.status === 503 || this.status === 504
   }
+
+  get isForbidden() {
+    return this.status === 403 || this.code === 'FORBIDDEN'
+  }
 }
 
-export async function request(url, { method = 'GET', body, headers, signal, service, timeout = DEFAULT_TIMEOUT_MS } = {}) {
+/** Les services n'ont pas tous le même format : { error: { code, message } } ou { error: "texte" }. */
+function errorFromPayload(payload, status, service) {
+  const error = payload?.error
+  if (error && typeof error === 'object') return new ApiError(error.message, { status, code: error.code, service })
+  if (typeof error === 'string') return new ApiError(error, { status, code: `HTTP_${status}`, service })
+  if (status === 401) return new ApiError('Session expirée. Reconnectez-vous.', { status, code: 'UNAUTHENTICATED', service })
+  if (status === 403) return new ApiError('Votre rôle ne permet pas cette action.', { status, code: 'FORBIDDEN', service })
+  if (status === 429) return new ApiError('Trop de requêtes. Patientez une minute.', { status, code: 'RATE_LIMITED', service })
+  if (status >= 500) return new ApiError('Service indisponible pour le moment.', { status, code: 'SERVICE_UNAVAILABLE', service })
+  return new ApiError(payload?.message ?? `Requête refusée (HTTP ${status}).`, { status, code: 'HTTP_ERROR', service })
+}
+
+async function send(url, { method, body, headers, signal, service, timeout, token }) {
   const timeoutSignal = AbortSignal.timeout(timeout)
   const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
-
-  let response
   try {
-    response = await fetch(url, {
+    return await fetch(url, {
       method,
       headers: {
         Accept: 'application/json',
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(token && { Authorization: `Bearer ${token}` }),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -44,25 +59,23 @@ export async function request(url, { method = 'GET', body, headers, signal, serv
     })
   } catch (error) {
     if (signal?.aborted) throw error
-    if (timeoutSignal.aborted) {
-      throw new ApiError('Le service met trop de temps à répondre.', { code: 'TIMEOUT', service })
-    }
-    throw new ApiError('Service injoignable. Vérifiez qu’il est démarré.', { code: 'NETWORK_ERROR', service })
+    if (timeoutSignal.aborted) throw new ApiError('Le service met trop de temps à répondre.', { code: 'TIMEOUT', service })
+    throw new ApiError('Gateway injoignable. Vérifiez que la stack est démarrée.', { code: 'NETWORK_ERROR', service })
   }
+}
 
-  const payload = await response.json().catch(() => null)
+export async function request(url, { method = 'GET', body, headers, signal, service, timeout = DEFAULT_TIMEOUT_MS } = {}) {
+  const options = { method, body, headers, signal, service, timeout }
+  let response = await send(url, { ...options, token: await getAccessToken() })
 
-  if (!response.ok) {
-    if (payload?.error) {
-      throw new ApiError(payload.error.message, { status: response.status, code: payload.error.code, service })
-    }
-    const unavailable = response.status >= 500
-    throw new ApiError(
-      unavailable ? 'Service indisponible pour le moment.' : `Requête refusée (HTTP ${response.status}).`,
-      { status: response.status, code: unavailable ? 'SERVICE_UNAVAILABLE' : 'HTTP_ERROR', service },
-    )
+  // JWT expiré ou révoqué entre-temps : un renouvellement, puis une seule nouvelle tentative.
+  if (response.status === 401 && (await refreshSession())) {
+    response = await send(url, { ...options, token: await getAccessToken() })
   }
+  if (response.status === 401) clearSession()
 
+  const payload = response.status === 204 ? null : await response.json().catch(() => null)
+  if (!response.ok) throw errorFromPayload(payload, response.status, service)
   return payload
 }
 
@@ -70,7 +83,8 @@ export async function graphql(endpoint, query, variables, { signal, service } = 
   const payload = await request(endpoint, { method: 'POST', body: { query, variables }, signal, service })
   if (payload?.errors?.length) {
     const [first] = payload.errors
-    throw new ApiError(first.message, { status: 200, code: first.extensions?.code ?? 'GRAPHQL_ERROR', service })
+    const code = first.extensions?.code ?? 'GRAPHQL_ERROR'
+    throw new ApiError(first.message, { status: code === 'FORBIDDEN' ? 403 : 200, code, service })
   }
   return payload.data
 }

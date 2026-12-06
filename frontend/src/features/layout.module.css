@@ -7,7 +7,7 @@
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--kpi-count, 4), minmax(0, 1fr));
 }
 
 .kpis > * + * {

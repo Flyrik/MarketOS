@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, Package, PackagePlus, Pencil, Search, X } from 'lucide-react'
-import { useAllProducts, useArchiveProduct, useStock } from '../../lib/queries.js'
+import { useAllProducts, useArchiveProduct, usePermission, useStock } from '../../lib/queries.js'
 import { capitalize, formatCents, formatNumber, formatRelative } from '../../lib/format.js'
 import { useDebouncedValue, useUrlState } from '../../lib/hooks.js'
 import { nextSort, sortRows } from '../../lib/sort.js'
@@ -42,6 +42,7 @@ export function CatalogPage() {
 
   const products = useAllProducts()
   const stock = useStock()
+  const canWrite = usePermission('catalog.write')
   const archive = useArchiveProduct()
   const toast = useToast()
 
@@ -93,9 +94,11 @@ export function CatalogPage() {
         title="Catalogue"
         description="Référentiel produits servi par le service Catalogue (GraphQL · MongoDB). Les produits archivés restent consultables pour préserver l’historique des commandes."
         actions={
-          <Button variant="primary" icon={PackagePlus} onClick={() => setParams({ nouveau: 1 })}>
-            Nouveau produit
-          </Button>
+          canWrite && (
+            <Button variant="primary" icon={PackagePlus} onClick={() => setParams({ nouveau: 1 })}>
+              Nouveau produit
+            </Button>
+          )
         }
       />
 
@@ -150,9 +153,11 @@ export function CatalogPage() {
                   Réinitialiser les filtres
                 </Button>
               ) : (
-                <Button size="sm" variant="primary" icon={PackagePlus} onClick={() => setParams({ nouveau: 1 })}>
-                  Nouveau produit
-                </Button>
+                canWrite && (
+                  <Button size="sm" variant="primary" icon={PackagePlus} onClick={() => setParams({ nouveau: 1 })}>
+                    Nouveau produit
+                  </Button>
+                )
               )
             }
           />
@@ -169,16 +174,20 @@ export function CatalogPage() {
                 <SortHeader column="priceCents" sort={sort} onSort={onSort} align="right">
                   Prix
                 </SortHeader>
-                <SortHeader column="units" sort={sort} onSort={onSort} align="right">
-                  Stock total
-                </SortHeader>
+                {stock.allowed && (
+                  <SortHeader column="units" sort={sort} onSort={onSort} align="right">
+                    Stock total
+                  </SortHeader>
+                )}
                 <th scope="col">Statut</th>
                 <SortHeader column="indexedAt" sort={sort} onSort={onSort}>
                   Mis à jour
                 </SortHeader>
-                <th scope="col">
-                  <span className="visually-hidden">Actions</span>
-                </th>
+                {canWrite && (
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -192,19 +201,21 @@ export function CatalogPage() {
                   </td>
                   <td className={table.cellSecondary}>{capitalize(product.category)}</td>
                   <td className={table.cellNum}>{formatCents(product.priceCents)}</td>
-                  <td className={table.cellNum}>{stock.data ? formatNumber(unitsByProduct.get(product.productId) ?? 0) : '—'}</td>
+                  {stock.allowed && <td className={table.cellNum}>{stock.data ? formatNumber(unitsByProduct.get(product.productId) ?? 0) : '—'}</td>}
                   <td>
                     <Badge tone={product.status === 'active' ? 'success' : 'neutral'} dot>
                       {product.status === 'active' ? 'Actif' : 'Archivé'}
                     </Badge>
                   </td>
                   <td className={table.cellSecondary}>{formatRelative(product.indexedAt)}</td>
+                  {canWrite && (
                   <td className={table.cellActions}>
                     <Button size="sm" variant="ghost" iconOnly icon={Pencil} aria-label={`Modifier ${product.name}`} title="Modifier" onClick={() => setEditing(product)} />
                     {product.status === 'active' && (
                       <Button size="sm" variant="ghost" iconOnly icon={Archive} aria-label={`Archiver ${product.name}`} title="Archiver" onClick={() => setArchiving(product)} />
                     )}
                   </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -224,13 +235,14 @@ export function CatalogPage() {
       <ProductDrawer
         productId={selectedId}
         name={selected?.name}
+        canWrite={canWrite}
         onClose={() => setParams({ produit: null })}
         onEdit={(product) => setEditing(product)}
         onArchive={(product) => setArchiving(product)}
       />
 
       <ProductFormDialog
-        open={creating || editing !== null}
+        open={canWrite && (creating || editing !== null)}
         product={editing}
         categories={categories}
         onClose={() => {
