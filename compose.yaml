@@ -4,6 +4,8 @@ services: #nos services (conteneurs) à lancer
   postgres:
     image: postgres:17
     container_name: market-postgres
+    # Activer le mode logical replication pour permettre la synchronisation des données ( pour debezium , on augmente le niveau de detail des journaux)
+    command: ["postgres", "-c", "wal_level=logical"]
     restart: unless-stopped
     environment: # variables d'environnement À L'INTÉRIEUR du conteneur
       POSTGRES_USER: market
@@ -13,6 +15,9 @@ services: #nos services (conteneurs) à lancer
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
       PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Define PAYMENTS_DB_PASSWORD in .env}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
+      TEST_USERS_PASSWORD: ${TEST_USERS_PASSWORD:?Define TEST_USERS_PASSWORD in .env}
+
     ports:
       - "127.0.0.1:5432:5432"
     volumes:  # quels dossiers/fichiers partager entre la machine et le conteneur
@@ -47,6 +52,59 @@ services: #nos services (conteneurs) à lancer
       timeout: 5s
       retries: 20
 
+  rustfs:
+    image: rustfs/rustfs:1.0.5
+    container_name: market-rustfs
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      RUSTFS_VOLUMES: /data/rustfs{0..3}
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_UNSAFE_BYPASS_DISK_CHECK: "true"
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Define OBJECT_STORAGE_SECRET_KEY in .env}
+    ports:
+      - "127.0.0.1:9100:9000"
+      - "127.0.0.1:9101:9001"
+    volumes:
+      - object_storage_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  raw-ingestion:
+    build:
+      context: ./data/raw-ingestion
+    profiles:
+      - data
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: market
+      DB_USER: inventory_svc
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
+      MONGO_HOST: mongodb
+      MONGO_PORT: 27017
+      MONGO_DATABASE: market_catalog
+      MONGO_USERNAME: catalog_svc
+      MONGO_PASSWORD: ${CATALOG_MONGO_PASSWORD:?Define CATALOG_MONGO_PASSWORD in .env}
+      OBJECT_STORAGE_ENDPOINT: http://rustfs:9000
+      OBJECT_STORAGE_BUCKET: market-data
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Define OBJECT_STORAGE_SECRET_KEY in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
   catalog:
     build:
       context: ./services/catalog
@@ -58,9 +116,10 @@ services: #nos services (conteneurs) à lancer
       MONGO_DATABASE: market_catalog
       MONGO_USERNAME: catalog_svc
       MONGO_PASSWORD: ${CATALOG_MONGO_PASSWORD:?Define CATALOG_MONGO_PASSWORD in .env}
-      PORT: 4000
-    ports:
-      - "127.0.0.1:4000:4000"
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # le catalog vérifie lui-même le jeton des mutations
+      # PORT: 4000
+    # ports:
+    #   - "127.0.0.1:4000:4000"
     depends_on:
       mongodb:
         condition: service_healthy
@@ -76,6 +135,16 @@ services: #nos services (conteneurs) à lancer
       timeout: 3s
       retries: 5
 
+  catalog-test:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./services/catalog:/app:ro
+      - catalog_test_node_modules:/app/node_modules
+    command: sh -c "npm ci --no-audit --no-fund && npm test"
+    profiles:
+      - test
+
   inventory:
     build:
       context: ./services/inventory
@@ -87,9 +156,10 @@ services: #nos services (conteneurs) à lancer
       DB_NAME: market
       DB_USER: inventory_svc
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
-      PORT: 4001
-    ports:
-      - "127.0.0.1:4001:4001"
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # inventory vérifie le rôle de chaque appel
+      # PORT: 4001
+    # ports:
+    #   - "127.0.0.1:4001:4001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,6 +175,187 @@ services: #nos services (conteneurs) à lancer
       timeout: 3s
       retries: 5
 
+  orders:
+    build:
+      context: ./services/order-service  #On va chercher le Dockerfile dans le dossier ./services/order-service
+    container_name: market-orders
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: market
+      DB_USER: orders_svc
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD:?Define ORDERS_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
+      # PORT: 4002
+    # ports:
+    #   - "127.0.0.1:4002:4002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth:
+    build:
+      context: ./services/auth-service
+    container_name: market-auth
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: market
+      DB_USER: auth_svc
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
+      # PORT: 4003
+    # ports:
+    #   - "127.0.0.1:4003:4003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  kong:
+    image: kong:3.9.1
+    container_name: market-kong
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_STATUS_LISTEN: 0.0.0.0:8100 # /metrics pour Prometheus
+      KONG_ADMIN_LISTEN: "off"
+    # Kong ne lit pas les variables d'env dans kong.yml : on injecte JWT_SECRET au démarrage
+    command:
+      - sh
+      - -c
+      - 'sed "s#\$${JWT_SECRET}#$$JWT_SECRET#" /kong/kong.yml > /tmp/kong.yml && exec /docker-entrypoint.sh kong docker-start'
+    volumes:
+      - ./gateway/kong.yml:/kong/kong.yml:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8100:8100"
+    depends_on:
+      - auth
+      - orders
+      - inventory
+      - catalog
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: market-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro  # On lui fait lire le config Prometheus qu'on a écrite dans le dossier observability
+      - prometheus_data:/prometheus                                        
+    ports:
+      - "127.0.0.1:9090:9090"    # la page web de Prometheus
+    depends_on:
+      - kong
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: market-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Define GRAFANA_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: market-kafka
+    restart: unless-stopped
+    environment:
+      # Mode KRaft : un seul conteneur, plus besoin de ZooKeeper
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 3 portes : INTERNAL pour les conteneurs (kafka:9092), EXTERNAL pour ton PC (localhost:9094),
+      # CONTROLLER pour la gestion interne de Kafka
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Un seul serveur Kafka : pas de copie des données sur d'autres serveurs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+      
+  kafka-connect:
+    image: quay.io/debezium/connect:2.7.3.Final
+    container_name: market-kafka-connect
+    restart: unless-stopped
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: market-connect
+      # Kafka Connect range sa propre config dans 3 topics internes
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets      # où il en est dans le journal : reprend là après un redémarrage
+      STATUS_STORAGE_TOPIC: _connect_status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      # Permet d'écrire ${env:DEBEZIUM_DB_PASSWORD} dans la config du connecteur (aucun secret dans le repo)
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8083:8083"     # son API, pour voir l'état du connecteur
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # prêt = son API répond (il met ~30 s à démarrer : c'est du Java)
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # Enregistre le connecteur Debezium au démarrage, puis s'arrête.
+  # Au lieu de taper à la main une commande curl pour enregistrer le connecteur Debezium, on le fait automatiquement au démarrage.
+  # Il va juste attendre que Kafka Connect soit prêt, puis envoyer la config du connecteur Debezium. ( depends_on avec condition: service_healthy )
+  kafka-connect-init:
+    image: curlimages/curl:8.11.1
+    restart: "no"
+    volumes:
+      - ./data-engineering/kafka/connectors:/connectors:ro
+    command: ["-fsS", "-X", "PUT", "-H", "Content-Type: application/json",
+              "--data-binary", "@/connectors/inventory-stock.json",
+              "http://kafka-connect:8083/connectors/inventory-stock/config"]
+    depends_on:
+      kafka-connect:
+        condition: service_healthy
 volumes:
   postgres_data:
   mongo_data:
+  object_storage_data:
+  catalog_test_node_modules:
+  prometheus_data:
+  grafana_data:
+  kafka_data: 

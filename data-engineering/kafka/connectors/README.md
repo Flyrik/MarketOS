@@ -1,0 +1,52 @@
+# Connecteur Debezium : stock → Kafka
+
+`inventory-stock.json` configure Debezium (CDC, *Change Data Capture*) : chaque
+modification de la table `inventory.stock` (PostgreSQL) est envoyée dans le
+topic Kafka `market.inventory.stock`. Spark Structured Streaming lit ce topic
+pour détecter les ruptures de stock proches.
+
+```
+UPDATE stock → journal Postgres (WAL) → Debezium (Kafka Connect) → topic market.inventory.stock → Spark
+```
+
+
+
+| Clé | Rôle |
+|---|---|
+| `connector.class` | le connecteur Debezium pour PostgreSQL |
+| `plugin.name: pgoutput` | la façon de lire le journal : celle intégrée à Postgres, rien à installer |
+| `publication.name` | la publication créée par [06-debezium.sh](../../../database/postgres/06-debezium.sh) (seule la table `inventory.stock` y est) |
+| `publication.autocreate.mode: disabled` | Debezium ne crée pas de publication lui-même : il utilise celle du script |
+| `slot.name` | le « marque-page » que Postgres garde pour Debezium dans son journal |
+| `database.hostname` / `port` / `dbname` | où se trouve la base (le service `postgres` du réseau Docker) |
+| `database.user` / `database.password` | le compte `debezium_svc`. Le mot de passe est lu dans l'environnement (`${env:DEBEZIUM_DB_PASSWORD}`), jamais écrit ici |
+| `table.include.list` | la table suivie |
+| `topic.prefix: market` | donne le nom du topic : `market.inventory.stock` |
+| `topic.creation.default.*` | crée le topic (1 partition, 1 copie : un seul serveur Kafka en local) |
+
+## Enregistrer le connecteur
+
+**Automatique** : au `docker compose up`, le service `kafka-connect-init` attend que
+`kafka-connect` soit prêt (healthcheck), envoie ce fichier, puis s'arrête.
+
+À la main (après une modification du JSON, sans tout relancer), depuis la racine du projet :
+
+```powershell
+docker compose up -d kafka-connect
+curl.exe -X PUT -H "Content-Type: application/json" --data-binary "@data-engineering/kafka/connectors/inventory-stock.json" http://localhost:8083/connectors/inventory-stock/config
+curl.exe http://localhost:8083/connectors/inventory-stock/status    # doit afficher RUNNING deux fois
+```
+
+Le `PUT` crée le connecteur ou met à jour sa configuration : on peut le relancer
+sans risque. Si la tâche est `FAILED`, le champ `trace` du statut donne l'erreur ;
+après correction : `curl.exe -X POST http://localhost:8083/connectors/inventory-stock/tasks/0/restart`.
+
+## Voir les messages
+
+```powershell
+docker exec market-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic market.inventory.stock --from-beginning --timeout-ms 5000
+```
+
+Chaque message contient `before` (la ligne avant), `after` (la ligne après),
+`op` (`r` photo de départ, `c` insert, `u` update, `d` delete) et `source`
+(dont `ts_ms`, l'heure du changement, et `lsn`, sa position dans le journal).

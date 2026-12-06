@@ -23,7 +23,7 @@ Sur un volume PostgreSQL déjà initialisé, appliquez la migration avant de
 démarrer Inventory :
 
 ```powershell
-docker compose exec -T postgres psql -U market -d market -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/04-inventory-reservations.sql
+docker compose exec -T postgres psql -U market -d market -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/05-inventory-reservations.sql
 docker compose up --build -d inventory
 ```
 
@@ -32,8 +32,10 @@ applicatifs n'ont jamais été créés sur cette base existante, exécutez le sc
 `02-roles.sh` une seule fois avant la migration, avec les secrets présents dans
 `.env`.
 
-Le service REST écoute sur `http://localhost:4001`. Son endpoint de santé est
-`GET /healthz`. Le contrat versionné est dans [openapi.yaml](./openapi.yaml).
+Les entrepôts et le stock sont accessibles via Kong sur `http://localhost:8000`.
+Les réservations ne passent pas par Kong : seul le service Commandes les appelle,
+sur le réseau Docker (`http://inventory:4001`). L'endpoint de santé `GET /healthz`
+sert au healthcheck Docker. Le contrat versionné est dans [openapi.yaml](./openapi.yaml).
 
 Ne supprimez pas le volume PostgreSQL pour appliquer la migration : cela
 effacerait les données locales.
@@ -41,18 +43,22 @@ effacerait les données locales.
 La migration ajoute deux entrepôts de démonstration et le stock des produits
 1 à 10 si ces données ne sont pas déjà présentes.
 
-## Routes
+## Routes et droits d'accès
 
-| Méthode et route | Usage |
-|---|---|
-| `GET /v1/warehouses` | Lister les entrepôts |
-| `POST /v1/warehouses` | Créer un entrepôt (`name`, `capacityUnits`) |
-| `GET /v1/stock?productId=1&warehouseId=1` | Lire le stock, filtrable par produit et/ou entrepôt |
-| `PUT /v1/stock` | Définir la quantité disponible (`productId`, `warehouseId`, `quantity`) |
-| `POST /v1/reservations` | Réserver plusieurs lignes atomiquement |
-| `GET /v1/reservations/{id}` | Lire une réservation |
-| `POST /v1/reservations/{id}/release` | Libérer une réservation et rendre le stock |
-| `POST /v1/reservations/{id}/confirm` | Confirmer une réservation après paiement réussi |
+Toutes les routes `/v1` demandent un JWT (`Authorization: Bearer <jeton>`).
+Sans jeton valide le service répond **401**, avec un rôle non autorisé **403**.
+Chaque refus est écrit dans les logs. Matrice complète : [docs/rbac.md](../../docs/rbac.md).
+
+| Méthode et route | Usage | Rôles |
+|---|---|---|
+| `GET /v1/warehouses` | Lister les entrepôts | admin, analyst, logistics |
+| `POST /v1/warehouses` | Créer un entrepôt (`name`, `capacityUnits`) | admin, logistics |
+| `GET /v1/stock?productId=1&warehouseId=1` | Lire le stock, filtrable par produit et/ou entrepôt | admin, catalog_manager, analyst, logistics, service_account |
+| `PUT /v1/stock` | Définir la quantité disponible (`productId`, `warehouseId`, `quantity`) | admin, logistics, service_account |
+| `POST /v1/reservations` | Réserver plusieurs lignes atomiquement | admin, service_account |
+| `GET /v1/reservations/{id}` | Lire une réservation | admin, service_account |
+| `POST /v1/reservations/{id}/release` | Libérer une réservation et rendre le stock (Saga) | admin, service_account |
+| `POST /v1/reservations/{id}/confirm` | Confirmer une réservation après paiement réussi | admin, service_account |
 
 ### Créer une réservation
 
@@ -69,10 +75,11 @@ $body = @{
   )
 } | ConvertTo-Json
 
+# Depuis le réseau Docker (service Commandes), avec un jeton court service_account
 Invoke-RestMethod `
-  -Uri http://localhost:4001/v1/reservations `
+  -Uri http://inventory:4001/v1/reservations `
   -Method Post `
-  -Headers @{ 'Idempotency-Key' = 'order-42-reservation-1' } `
+  -Headers @{ 'Idempotency-Key' = 'order-42-reservation-1'; 'Authorization' = "Bearer $token" } `
   -ContentType 'application/json' `
   -Body $body
 ```
@@ -82,14 +89,27 @@ réservation et les décréments sont dans une transaction PostgreSQL : si une
 ligne échoue, aucune ligne ne reste réservée. Les quantités doivent être
 positives et une seule ligne par couple produit/entrepôt est acceptée.
 
-Cette API est actuellement destinée au réseau local de développement et n'a
-pas encore d'authentification applicative ; les contrôles JWT/RBAC seront
-ajoutés avec la Gateway.
+## Organisation du code
+
+Même découpage que `services/order-service` :
+
+```
+src/
+  server.js                            routes, et vérification du rôle avant chaque route
+  controllers/inventory-controller.js  lit la requête, vérifie les champs, répond
+  services/inventory-service.js        logique métier : transactions, idempotence, Saga
+  repositories/inventory-repository.js requêtes SQL (schéma inventory)
+  security/require-role.js             lecture du JWT, 401 / 403, log des refus
+  dto/validation.js                    règles de validation des entrées
+  exceptions/http-error.js             erreur avec code HTTP
+  config/db.js                         connexion PostgreSQL
+```
 
 ## Tests
 
 Les tests automatisés couvrent le contrat HTTP, la validation des entrées,
-l'idempotency-key et les erreurs. Après le démarrage du service, lancez depuis
+l'idempotency-key, les erreurs et la matrice des droits (chaque route × chaque
+rôle, plus les jetons absents, truqués ou expirés). Après le démarrage du service, lancez depuis
 la racine :
 
 ```sh

@@ -1,14 +1,29 @@
+# Contrat de l'API Stock (service inventory).
+# Droits par rôle : voir docs/rbac.md
+
 openapi: 3.0.3
 info:
   title: Market Inventory API
   version: 1.0.0
-  description: API REST versionnée de gestion du stock, des entrepôts et des réservations.
+  description: >
+    Stock, entrepôts et réservations. Toutes les routes /v1 demandent un JWT,
+    et le service vérifie le rôle (403). Les entrepôts et le stock passent par
+    Kong ; les réservations ne sont appelées que par le service orders (Saga),
+    sur le réseau Docker, avec un jeton court service_account.
 servers:
-  - url: http://localhost:4001
+  - url: http://localhost:8000          # via Kong : /v1/warehouses, /v1/stock
+  - url: http://inventory:4001          # réseau Docker : /v1/reservations, /healthz
+
+# Par défaut, TOUTES les routes demandent un JWT (défini dans components/securitySchemes)
+security:
+  - bearerAuth: []
+
 paths:
   /healthz:
     get:
       summary: Vérifier la connexion à PostgreSQL
+      description: Utilisé par le healthcheck Docker. Sans jeton, non exposé par Kong.
+      security: []
       responses:
         "200":
           description: Service disponible
@@ -25,6 +40,7 @@ paths:
   /v1/warehouses:
     get:
       summary: Lister les entrepôts
+      description: "Rôles : admin, analyst, logistics."
       responses:
         "200":
           description: Liste des entrepôts
@@ -37,8 +53,13 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       summary: Créer un entrepôt
+      description: "Rôles : admin, logistics."
       requestBody:
         required: true
         content:
@@ -63,6 +84,10 @@ paths:
                 properties:
                   data:
                     $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
@@ -70,6 +95,7 @@ paths:
   /v1/stock:
     get:
       summary: Consulter le stock disponible
+      description: "Rôles : admin, catalog_manager, analyst, logistics, service_account."
       parameters:
         - in: query
           name: productId
@@ -93,10 +119,15 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Stock"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
     put:
       summary: Définir la quantité disponible d'un produit dans un entrepôt
+      description: "Rôles : admin, logistics, service_account."
       requestBody:
         required: true
         content:
@@ -124,6 +155,10 @@ paths:
                 properties:
                   data:
                     $ref: "#/components/schemas/Stock"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -131,6 +166,7 @@ paths:
   /v1/reservations:
     post:
       summary: Réserver du stock de façon atomique et idempotente
+      description: "Rôles : admin, service_account."
       parameters:
         - in: header
           name: Idempotency-Key
@@ -168,6 +204,10 @@ paths:
                     $ref: "#/components/schemas/Reservation"
         "200":
           description: Réponse idempotente, réservation déjà créée
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
@@ -177,6 +217,7 @@ paths:
       - $ref: "#/components/parameters/ReservationId"
     get:
       summary: Lire une réservation
+      description: "Rôles : admin, service_account."
       responses:
         "200":
           description: Détail de réservation
@@ -187,6 +228,10 @@ paths:
                 properties:
                   data:
                     $ref: "#/components/schemas/Reservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -196,9 +241,14 @@ paths:
       - $ref: "#/components/parameters/ReservationId"
     post:
       summary: Libérer une réservation et rendre le stock
+      description: "Rôles : admin, service_account (Saga : paiement refusé)."
       responses:
         "200":
           description: Réservation libérée
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -210,9 +260,14 @@ paths:
       - $ref: "#/components/parameters/ReservationId"
     post:
       summary: Confirmer une réservation après paiement réussi
+      description: "Rôles : admin, service_account."
       responses:
         "200":
           description: Réservation confirmée
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -220,6 +275,14 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        JWT obtenu avec POST /v1/auth/login (15 min), ou jeton court
+        service_account fabriqué par le service appelant. Contient sub, roles et exp.
   parameters:
     ReservationId:
       in: path
@@ -294,6 +357,18 @@ components:
             message:
               type: string
   responses:
+    Unauthorized:
+      description: Jeton absent, invalide ou expiré (renvoyé par Kong ou par le service)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Rôle non autorisé pour cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     BadRequest:
       description: Requête invalide
       content:

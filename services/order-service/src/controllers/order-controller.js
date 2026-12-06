@@ -1,0 +1,134 @@
+const service = require('../services/order-service')
+
+// Statuts possibles d'une commande. Même liste que le CHECK de 01-schema.sql et que l'enum de openapi.yaml.
+// (Word : payée, en préparation, paiement en échec, livrée + pending/cancelled pour la Saga)
+const STATUSES = ['pending', 'paid', 'payment_failed', 'preparing', 'shipped', 'delivered', 'cancelled']
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+
+// Customer : seulement ses commandes (filtrées par le sub du jeton). Autres rôles : toutes les commandes.
+async function getAllOrders(req, res, user) {
+  let orders
+  if (user.roles.includes('customer')) {
+    orders = await service.getByUserId(user.sub)
+  } else {
+    orders = await service.getAll()
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ data: orders }))
+  
+}
+
+// Customer : la commande n° id seulement si elle est à lui (sinon rien → 404).
+// Autres rôles : la commande n° id, quelle qu'elle soit.
+async function getOrderById(req, res, id, user) {
+  let order
+  if (user.roles.includes('customer')) {
+    order = await service.getByIdForUser(id, user.sub)
+  } else {
+    order = await service.getById(id)
+  }
+  // Introuvable OU pas à ce client → même 404, pour ne pas révéler que la commande existe
+  if (!order) {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Commande introuvable' }))
+    return
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ data: order }))
+}
+
+async function createOrder(req, res, user) {
+  // 1. Lire le body (en Node natif, ça arrive en morceaux)
+  let body = ''
+  for await (const chunk of req) {
+    body += chunk
+  }
+  const data = JSON.parse(body)
+
+  // 2. Qui est le client de cette commande ?
+  let customerId
+  let status
+  if (user.roles.includes('customer')) {
+    // Customer : SA fiche, trouvée grâce au jeton. Le customer_id et le status du body sont ignorés.
+    const customer = await service.getCustomerByUserId(user.sub)
+    if (!customer) {
+      res.writeHead(409, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: "Créez d'abord votre profil client " }))
+      return
+    }
+    customerId = customer.id
+    status = 'pending' // une nouvelle commande n'est jamais payée d'avance
+  } else {
+    // admin / service_account : commandent pour le client indiqué dans le body
+    customerId = data.customer_id
+    status = data.status || 'pending'
+  }
+
+  // 3. Vérifier les champs avant d'aller en base (sinon Postgres refuse → 500)
+  if (!customerId || !Number.isInteger(data.total_cents) || data.total_cents < 0) {
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'customer_id et total_cents (entier >= 0) sont requis' }))
+    return
+  }
+  if (!STATUSES.includes(status)) {
+    return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
+  }
+
+  // 4. Appeler le service
+  const order = await service.create(customerId, status, data.total_cents)
+
+  // 5. Renvoyer avec statut 201 (created)
+  res.writeHead(201, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ data: order }))
+
+}
+
+async function updateOrder(req, res, id) {
+  let body = ''
+  for await (const chunk of req) { body += chunk }
+  const data = JSON.parse(body)
+  // Le statut doit être une des valeurs connues, sinon 400 (avant d'aller en base)
+  if (!STATUSES.includes(data.status)) {
+    return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
+  }
+  const order = await service.updateStatus(id, data.status)
+  // UPDATE n'a touché aucune ligne → la commande n'existe pas
+  if (!order) {
+    return sendJson(res, 404, { error: 'Commande introuvable' })
+  }
+  sendJson(res, 200, { data: order })
+}
+
+async function createProfile(req, res, user) {
+  let body = ''
+  for await (const chunk of req) { body += chunk }
+  const data = JSON.parse(body)
+
+  // Le nom est obligatoire donc on vérifie qu'il est présent, sinon on renvoie 400
+  if (!data.name || !data.email) {
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Le nom et l\'email sont requis' }))
+    return
+  }
+  // On appelle le service pour créer la fiche client. Si elle existe déjà, on renvoie 409 (conflit). C'est pour pas qu'une personne avec le meme compte crée plusieurs fiches clients.(profil unique par compte)
+  try {
+    const profile = await service.createProfile(user, data.name, data.email)
+    res.writeHead(201, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ data: profile }))
+  } catch (err) {
+    // 23505 = violation de UNIQUE : ce compte a déjà une fiche, ou cet email est déjà pris
+    if (err.code === '23505') {
+      const message = err.constraint === 'customers_email_key' ? 'Email déjà utilisé' : 'Profil déjà existant'
+      res.writeHead(409, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: message }))
+      return
+    }
+    throw err // autre erreur → le catch de server.js répond 500
+  }
+}
+module.exports = { getAllOrders, getOrderById, createOrder , updateOrder, createProfile }

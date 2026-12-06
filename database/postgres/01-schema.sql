@@ -18,13 +18,17 @@ CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE IF NOT EXISTS orders.customers (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE
+    email TEXT NOT NULL UNIQUE,
+    -- id du compte dans auth.users (le "sub" du JWT). Pas de FOREIGN KEY : auth est un autre service.
+    -- NULL = client sans compte (données de test)
+    user_id INTEGER UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS orders.orders (
     id SERIAL PRIMARY KEY,
     customer_id INTEGER NOT NULL,
-    status TEXT NOT NULL,
+    -- même liste que STATUSES dans order-controller.js et l'enum de openapi.yaml
+    status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'payment_failed', 'preparing', 'shipped', 'delivered', 'cancelled')),
     total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT orders_customer_fk
@@ -92,9 +96,20 @@ CREATE TABLE IF NOT EXISTS auth.users (
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Pour l'authentification à deux facteurs (2FA) avec TOTP (Time-based One-Time Password)
+    totp_secret TEXT DEFAULT NULL, -- vide tant que la 2FA n'a jamais été demandée
+    totp_enabled BOOLEAN NOT NULL DEFAULT FALSE -- désactivée par défaut
 );
 
+-- Table pour stocker les tokens de rafraîchissement (refresh tokens) pour l'authentification.
+CREATE TABLE IF NOT EXISTS auth.refresh_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS auth.roles (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
@@ -111,14 +126,23 @@ CREATE TABLE IF NOT EXISTS auth.user_roles (
         FOREIGN KEY (role_id) REFERENCES auth.roles (id) ON DELETE CASCADE
 );
 
+-- Commandes d'un client
 CREATE INDEX IF NOT EXISTS orders_customer_id_idx
     ON orders.orders (customer_id);
+
+-- Détail d'une commande : ses lignes
 CREATE INDEX IF NOT EXISTS order_items_order_id_idx
     ON orders.order_items (order_id);
+
+-- Logistique : stock par entrepôt (taux de remplissage)
 CREATE INDEX IF NOT EXISTS stock_warehouse_id_idx
     ON inventory.stock (warehouse_id);
+
+-- Stock : retrouver la réservation d'une commande (rendre le stock si le paiement échoue)
 CREATE INDEX IF NOT EXISTS reservations_order_id_idx
     ON inventory.reservations (order_id);
+
+-- Auth : utilisateurs ayant un rôle donné
 CREATE INDEX IF NOT EXISTS user_roles_role_id_idx
     ON auth.user_roles (role_id);
 

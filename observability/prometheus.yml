@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s          # toutes les 15 s, Prometheus va lire les métriques
+
+scrape_configs:
+  - job_name: kong              # un nom pour cette source
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['kong:8100']  # adresse de Kong DANS le réseau Docker
+    # Prometheus lit http://kong:8100/metrics (le chemin /metrics est celui par défaut)

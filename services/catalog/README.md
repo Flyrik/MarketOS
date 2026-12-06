@@ -14,18 +14,54 @@ docker compose up --build -d
 docker compose ps
 ```
 
-L'API GraphQL est disponible sur `http://localhost:4000/graphql` et son
-contrôle de santé sur `http://localhost:4000/healthz`.
+L'API GraphQL est disponible via Kong sur `http://localhost:8000/graphql`. Le
+port du service (4000) n'est pas ouvert sur la machine : le contrôle de santé
+`/healthz` n'est joignable que depuis le réseau Docker.
+
+Le contrat de l'API est [src/schema.graphql](src/schema.graphql).
+
+## Droits d'accès
+
+| Opération | Qui |
+|---|---|
+| `query products`, `query product` | tout le monde, même sans jeton |
+| `mutation createProduct`, `updateProduct`, `archiveProduct`, `deleteProduct` | `admin`, `catalog_manager` |
+
+Kong ne vérifie pas le jeton sur `/graphql`, puisque la lecture est publique.
+C'est donc le service qui vérifie le jeton des mutations : sans jeton valide il
+répond **401** (`UNAUTHENTICATED`), avec un autre rôle **403** (`FORBIDDEN`).
+Chaque refus est écrit dans les logs. Matrice complète : [docs/rbac.md](../../docs/rbac.md).
+
+```powershell
+curl.exe -X POST http://localhost:8000/graphql `
+  -H "Content-Type: application/json" `
+  -H "Authorization: Bearer <jeton>" `
+  -d '{\"query\":\"mutation { archiveProduct(productId: 1) { productId status } }\"}'
+```
+
+## Organisation du code
+
+Même découpage que `services/order-service` :
+
+```
+src/
+  server.js                       serveur HTTP : /healthz et /graphql, lit le jeton
+  schema.graphql                  le contrat GraphQL
+  resolvers/product-resolvers.js  vérifie le rôle et les champs, formate la réponse
+  services/product-service.js     logique métier (création, modification, archivage)
+  repositories/product-repository.js  requêtes MongoDB
+  security/require-role.js        lecture du JWT, 401 / 403, log des refus
+  config/db.js                    connexion MongoDB
+```
 
 ## Tests automatisés
 
 Les tests unitaires vérifient le schéma GraphQL, les filtres, les mutations et
 les validations avec une collection Mongo simulée. Depuis la racine du dépôt,
-ils peuvent être lancés dans un conteneur Node sans installer Node.js sur
-l'hôte :
+lancez-les dans leur conteneur dédié :
 
 ```powershell
-docker run --rm --mount "type=bind,source=$((Get-Location).Path)\services\catalog,target=/app" -w /app node:22-alpine sh -c "npm ci --no-audit --no-fund && npm test"
+docker compose run --rm catalog-test
 ```
 
 Les tests n'effacent ni ne modifient les données MongoDB.
