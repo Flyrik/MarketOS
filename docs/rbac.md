@@ -31,7 +31,7 @@
 | `GET /v1/reservations/{id}` | non exposé ⁵ | L | — | — | — | L | — |
 | `POST /v1/reservations/{id}/confirm` (paiement réussi) | non exposé ⁵ | E | — | — | — | E | — |
 | `POST /v1/reservations/{id}/release` (Saga : rendre le stock) | non exposé ⁵ | E | — | — | — | E | — |
-| **PAIEMENT** — `services/payment` *(à venir)* | | | | | | | |
+| **PAIEMENT** — `services/payment` (REST) | | | | | | | |
 | `POST /v1/payments` (avec `Idempotency-Key`, refusé au-dessus de 200 €) | non exposé ⁵ | — ⁸ | — | — | — | E | — |
 | `GET /v1/payments/{id}` | non exposé ⁵ | — | — | — | — | L | — |
 | **À VENIR** | | | | | | | |
