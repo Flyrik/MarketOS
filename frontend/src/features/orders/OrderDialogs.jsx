@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { UserRound } from 'lucide-react'
+import { Plus, UserRound } from 'lucide-react'
 import { ORDER_STATUSES } from '../../lib/api/orders.js'
-import { useCreateCustomerProfile, useCreateOrder, useUpdateOrderStatus } from '../../lib/queries.js'
-import { formatCents, parseEurosToCents } from '../../lib/format.js'
+import { useAllProducts, useCreateCustomerProfile, useCreateOrder, useUpdateOrderStatus } from '../../lib/queries.js'
+import { formatCents } from '../../lib/format.js'
 import { useToast } from '../../app/context.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
@@ -66,25 +66,34 @@ function ProfileForm({ onCreated, onCancel }) {
 
 function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
   const [customerId, setCustomerId] = useState('')
-  const [amount, setAmount] = useState('')
+  const [lines, setLines] = useState([{ productId: '', quantity: 1 }])
   const [status, setStatus] = useState('pending')
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const create = useCreateOrder()
+  const products = useAllProducts()
   const toast = useToast()
+
+  // Seuls les produits en vente sont proposés
+  const available = (products.data ?? []).filter((product) => product.status === 'active')
+  const priceOf = (productId) => available.find((product) => product.productId === Number(productId))?.priceCents ?? 0
+  // Total affiché à titre indicatif : le vrai total est calculé par le serveur avec les prix du catalogue
+  const estimatedCents = lines.reduce((sum, line) => sum + priceOf(line.productId) * line.quantity, 0)
+
+  const setLine = (index, field, value) => setLines((current) => current.map((line, i) => (i === index ? { ...line, [field]: value } : line)))
 
   const onSubmit = async (event) => {
     event.preventDefault()
     const nextErrors = {}
-    const totalCents = parseEurosToCents(amount)
-    if (totalCents === null) nextErrors.amount = 'Montant invalide, par exemple 24,90.'
+    const items = lines.filter((line) => line.productId).map((line) => ({ productId: Number(line.productId), quantity: line.quantity }))
+    if (items.length === 0) nextErrors.items = 'Choisissez au moins un produit.'
     if (!asCustomer && !/^[1-9]\d*$/.test(customerId.trim())) nextErrors.customerId = 'Numéro de fiche client requis.'
     setErrors(nextErrors)
     setSubmitError(null)
     if (Object.keys(nextErrors).length) return
 
     try {
-      const order = await create.mutateAsync(asCustomer ? { totalCents } : { customerId: Number(customerId), totalCents, status })
+      const order = await create.mutateAsync(asCustomer ? { items } : { customerId: Number(customerId), items, status })
       toast.success('Commande créée', `Commande #${order.id} · ${formatCents(order.totalCents)}`)
       onDone()
     } catch (error) {
@@ -105,10 +114,28 @@ function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
           <Input value={customerId} onChange={(event) => setCustomerId(event.target.value)} inputMode="numeric" placeholder="1" autoFocus />
         </Field>
       )}
-      <FormGrid columns={asCustomer ? 1 : 2}>
-        <Field label="Montant TTC" required error={errors.amount}>
-          <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="0,00" suffix="EUR" autoFocus={asCustomer} />
-        </Field>
+      {lines.map((line, index) => (
+        <FormGrid key={index} columns={2}>
+          <Field label={`Produit ${index + 1}`} required={index === 0} error={index === 0 ? errors.items : undefined}>
+            <Select value={line.productId} onChange={(event) => setLine(index, 'productId', event.target.value)} disabled={products.isLoading}>
+              <option value="">{products.isLoading ? 'Chargement du catalogue…' : 'Choisir un produit'}</option>
+              {available.map((product) => (
+                <option key={product.productId} value={product.productId}>
+                  {product.name} · {formatCents(product.priceCents)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Quantité">
+            <Input type="number" min={1} max={100} value={line.quantity} onChange={(event) => setLine(index, 'quantity', Math.min(100, Math.max(1, Number(event.target.value) || 1)))} />
+          </Field>
+        </FormGrid>
+      ))}
+      <Button variant="ghost" icon={Plus} onClick={() => setLines((current) => [...current, { productId: '', quantity: 1 }])}>
+        Ajouter un produit
+      </Button>
+      <p className={styles.hint}>Total estimé : {formatCents(estimatedCents)} (le prix final est calculé par le serveur).</p>
+      <FormGrid columns={1}>
         {!asCustomer && (
           <Field label="Statut initial">
             <Select value={status} onChange={(event) => setStatus(event.target.value)}>

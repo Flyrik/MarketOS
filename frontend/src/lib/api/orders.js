@@ -24,11 +24,12 @@ export async function listOrders({ signal } = {}) {
 /**
  * admin : commande pour la fiche client indiquée.
  * customer : commande pour sa propre fiche ; customer_id et status sont ignorés par le service.
+ * items : [{ productId, quantity }]. Jamais de prix : le service le lit dans le catalogue.
  */
-export async function createOrder({ customerId, totalCents, status }) {
+export async function createOrder({ customerId, items, status }) {
   const { data } = await request(`${BASE}/orders`, {
     method: 'POST',
-    body: { customer_id: customerId, total_cents: totalCents, status },
+    body: { customer_id: customerId, items, status },
     service: SERVICE,
   })
   return toOrder(data)
