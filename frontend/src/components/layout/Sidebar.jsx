@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { NavLink } from 'react-router'
-import { LogOut } from 'lucide-react'
+import { LogOut, ShieldCheck } from 'lucide-react'
+import { TwoFactorDialog } from '../../features/auth/TwoFactorDialog.jsx'
 import { navSectionsFor } from '../../app/navigation.js'
 import { useServiceHealth } from '../../lib/queries.js'
 import { logout, useSession } from '../../lib/auth/session.js'
@@ -44,6 +46,7 @@ function PlatformStatus() {
 function UserCard() {
   const { claims, email } = useSession()
   const initials = (email ?? '?').slice(0, 2).toUpperCase()
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false)
   return (
     <div className={styles.user}>
       <span className={styles.avatar} aria-hidden>
@@ -55,9 +58,13 @@ function UserCard() {
         </span>
         <span className={styles.userRole}>{primaryRoleLabel(claims)}</span>
       </span>
+      <button type="button" className={styles.logout} onClick={() => setTwoFactorOpen(true)} aria-label="Activer la double authentification" title="Activer la double authentification">
+        <ShieldCheck aria-hidden />
+      </button>
       <button type="button" className={styles.logout} onClick={() => logout()} aria-label="Se déconnecter" title="Se déconnecter">
         <LogOut aria-hidden />
       </button>
+      <TwoFactorDialog open={twoFactorOpen} onClose={() => setTwoFactorOpen(false)} />
     </div>
   )
 }
