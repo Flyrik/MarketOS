@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, Info, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
-import { login, useSession, verifyMfa } from '../../lib/auth/session.js'
+import { ArrowLeft, Info, LockKeyhole, Mail, ShieldCheck, UserPlus } from 'lucide-react'
+import { login, register, useSession, verifyMfa } from '../../lib/auth/session.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Field, Input } from '../../components/ui/Form.jsx'
 import styles from './LoginPage.module.css'
@@ -30,6 +30,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [mfaToken, setMfaToken] = useState(null)
+  const [mode, setMode] = useState('login') // 'login' ou 'register'
+  const [confirm, setConfirm] = useState('')
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
 
@@ -59,6 +61,26 @@ export function LoginPage() {
         navigate(next, { replace: true })
       }
     })
+  }
+
+  // Inscription d'un client, puis connexion directe avec les mêmes identifiants
+  const onRegister = (event) => {
+    event.preventDefault()
+    if (!email.trim() || !password) return setError('Renseignez votre email et un mot de passe.')
+    if (password.length < 8) return setError('Le mot de passe doit faire au moins 8 caractères.')
+    if (password !== confirm) return setError('Les deux mots de passe ne sont pas identiques.')
+    run(async () => {
+      await register(email.trim(), password)
+      await login(email.trim(), password)
+      navigate(next, { replace: true })
+    })
+  }
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode)
+    setPassword('')
+    setConfirm('')
+    setError(null)
   }
 
   const onVerify = (event) => {
@@ -118,6 +140,33 @@ export function LoginPage() {
               Utiliser un autre compte
             </Button>
           </form>
+        ) : mode === 'register' ? (
+          <form className={styles.form} onSubmit={onRegister} noValidate>
+            <div className={styles.heading}>
+              <h1 className={styles.title}>Créer un compte</h1>
+              <p className={styles.subtitle}>Un compte client, pour passer et suivre vos commandes.</p>
+            </div>
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+            <Field label="Email">
+              <Input icon={Mail} type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="prenom.nom@exemple.com" autoFocus />
+            </Field>
+            <Field label="Mot de passe" hint="8 caractères minimum.">
+              <Input icon={LockKeyhole} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+            </Field>
+            <Field label="Confirmer le mot de passe">
+              <Input icon={LockKeyhole} type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" />
+            </Field>
+            <Button type="submit" variant="primary" icon={UserPlus} loading={pending} className={styles.submit}>
+              Créer mon compte
+            </Button>
+            <Button variant="ghost" icon={ArrowLeft} onClick={() => switchMode('login')}>
+              J’ai déjà un compte
+            </Button>
+          </form>
         ) : (
           <form className={styles.form} onSubmit={onLogin} noValidate>
             <div className={styles.heading}>
@@ -137,6 +186,9 @@ export function LoginPage() {
             </Field>
             <Button type="submit" variant="primary" loading={pending} className={styles.submit}>
               Se connecter
+            </Button>
+            <Button variant="ghost" icon={UserPlus} onClick={() => switchMode('register')}>
+              Pas encore de compte ? Créer un compte
             </Button>
           </form>
         )}
