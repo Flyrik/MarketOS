@@ -55,14 +55,23 @@ paths:
         Pour un customer, customer_id et status sont IGNORÉS : la commande est rattachée
         à sa propre fiche client (trouvée grâce au sub du JWT) et créée en pending.
         Il doit d'abord avoir créé sa fiche (POST /v1/customers/me), sinon 409.
+        Le client envoie les produits, JAMAIS le prix : le service lit le prix de chaque
+        produit dans l'API du catalogue et calcule le total. La commande et ses lignes
+        sont enregistrées dans une transaction (tout ou rien).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [total_cents]
+              required: [items]
               properties:
+                items:
+                  type: array
+                  minItems: 1
+                  description: Un même produit présent plusieurs fois est regroupé en une seule ligne
+                  items:
+                    $ref: "#/components/schemas/OrderItemInput"
                 customer_id:
                   type: integer
                   description: Obligatoire pour admin et service_account, ignoré pour un customer
@@ -71,22 +80,22 @@ paths:
                   type: string
                   enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled]
                   description: Optionnel (pending par défaut), ignoré pour un customer
-                total_cents:
-                  type: integer
-                  minimum: 0
-                  example: 19900
       responses:
         "201":
-          description: Commande créée
+          description: Commande créée, avec ses lignes et le total calculé par le serveur
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    $ref: "#/components/schemas/Order"
+                    $ref: "#/components/schemas/OrderWithItems"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Aucun produit, produit inconnu ou plus en vente, quantité invalide, client inconnu
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Produit 9999 inconnu }
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -98,7 +107,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
-                error: "Créez d'abord votre profil client (POST /v1/customers/me)"
+                error: "Créez d'abord votre profil client"
+        "503":
+          description: Le catalogue ne répond pas (délai de 3 s dépassé ou service arrêté) ; réessayer plus tard
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "Catalogue indisponible, réessayez dans un instant" }
 
   # ── /v1/orders/{id} : une commande précise ────────────────────────────────
   /v1/orders/{id}:
@@ -256,6 +271,31 @@ components:
         status: { type: string, enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled] }
         total_cents: { type: integer, minimum: 0, example: 19900 }
         created_at: { type: string, format: date-time }
+
+    OrderItemInput:
+      type: object
+      required: [productId, quantity]
+      description: Ce que le client envoie (pas de prix)
+      properties:
+        productId: { type: integer, minimum: 1, example: 3 }
+        quantity: { type: integer, minimum: 1, maximum: 100, example: 2 }
+
+    OrderItem:
+      type: object
+      description: Une ligne enregistrée, au prix lu dans le catalogue au moment de la commande
+      properties:
+        product_id: { type: integer, example: 3 }
+        quantity: { type: integer, example: 2 }
+        unit_price_cents: { type: integer, example: 29900 }
+
+    OrderWithItems:
+      allOf:
+        - $ref: "#/components/schemas/Order"
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/OrderItem" }
 
     Customer:
       type: object
