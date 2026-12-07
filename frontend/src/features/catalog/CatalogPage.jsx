@@ -5,6 +5,7 @@ import { capitalize, formatCents, formatNumber, formatRelative } from '../../lib
 import { useDebouncedValue, useUrlState } from '../../lib/hooks.js'
 import { nextSort, sortRows } from '../../lib/sort.js'
 import { useToast } from '../../app/context.js'
+import { useSession } from '../../lib/auth/session.js'
 import { Badge } from '../../components/ui/Badge.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card, CardFooter } from '../../components/ui/Card.jsx'
@@ -26,7 +27,10 @@ const normalize = (value) =>
 
 export function CatalogPage() {
   const [params, setParams] = useUrlState()
-  const status = params.get('statut') ?? 'active'
+  // Un client ne voit que les produits en vente (même si ?statut= est dans l'URL)
+  const { claims } = useSession()
+  const isCustomer = claims?.roles?.includes('customer')
+  const status = isCustomer ? 'active' : (params.get('statut') ?? 'active')
   const category = params.get('categorie') ?? ''
   const selectedId = Number(params.get('produit')) || null
   const creating = params.get('nouveau') === '1'
@@ -121,16 +125,18 @@ export function CatalogPage() {
               </option>
             ))}
           </Select>
-          <Segmented
-            label="Filtrer par statut"
-            value={status}
-            onChange={(value) => setParams({ statut: value === 'active' ? null : value })}
-            options={[
-              { value: 'active', label: 'Actifs', count: counts.active },
-              { value: 'inactive', label: 'Archivés', count: counts.inactive },
-              { value: 'all', label: 'Tous', count: counts.all },
-            ]}
-          />
+          {!isCustomer && (
+            <Segmented
+              label="Filtrer par statut"
+              value={status}
+              onChange={(value) => setParams({ statut: value === 'active' ? null : value })}
+              options={[
+                { value: 'active', label: 'Actifs', count: counts.active },
+                { value: 'inactive', label: 'Archivés', count: counts.inactive },
+                { value: 'all', label: 'Tous', count: counts.all },
+              ]}
+            />
+          )}
           {hasFilters && (
             <Button variant="ghost" size="sm" icon={X} onClick={resetFilters}>
               Réinitialiser
