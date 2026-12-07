@@ -43,7 +43,7 @@ Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-strea
 - **Testé** avec PostgreSQL, Debezium, Kafka et RustFS :
   - 2 `UPDATE` font apparaître une alerte `critique` et une alerte `rupture` environ 3 s plus tard ;
   - job arrêté, 3 changements, redémarrage : chaque requête lit exactement les 3 messages manqués, sans perte ni doublon (produit 5 : 120 → 8, soit 112 unités sorties en 3 changements) ;
-  - dernier message Debezium renvoyé à la main dans le topic : il est ajouté à la table raw, mais ne crée ni alerte ni mouvement en plus.
+  - dernier message Debezium renvoyé à la main dans le topic : il est ajouté à la table raw (17 lignes) mais ne crée pas d'alerte en plus ; la table des mouvements garde 4 lignes (même déduplication que les alertes).
 - Latence d'une alerte : de 5 à 10 secondes (un micro-batch toutes les 5 s, plus le temps d'écriture), ce qui suffit pour l'onglet Logistique.
 - Supprimer le volume `stream_checkpoints` fait tout relire depuis le début du topic. La table raw reçoit alors les messages une seconde fois, mais les alertes et les fenêtres restent justes (déduplication et `MERGE`), sauf pour les doublons plus vieux que le watermark.
 - `failOnDataLoss=false` : si Kafka a déjà effacé des messages (rétention de 7 jours par défaut), le job continue au lieu de s'arrêter. Le trou se voit dans les offsets de la table raw.
