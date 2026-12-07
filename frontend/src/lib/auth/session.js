@@ -83,6 +83,14 @@ async function post(path, body) {
   return payload
 }
 
+/**
+ * Création d'un compte client. Le back donne toujours le rôle customer
+ * (jamais un rôle choisi ici). Ne connecte pas : on enchaîne avec login().
+ */
+export async function register(email, password) {
+  await post('/register', { email, password })
+}
+
 /** Étape 1. Renvoie { mfaToken } si la double authentification est active. */
 export async function login(email, password) {
   const result = await post('/login', { email, password })
