@@ -1,0 +1,200 @@
+/* En-tête de page */
+.pageHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-6);
+}
+
+.pageHeading {
+  min-width: 0;
+}
+
+.eyebrow {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.pageTitle {
+  font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
+}
+
+.pageDescription {
+  max-width: 680px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+
+.pageActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* Indicateurs */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.statTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.statLabel {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.statIcon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.statValue {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.statSkeleton {
+  display: block;
+  width: 60%;
+  height: 29px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
+}
+
+.statContext {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.statContext.warning {
+  color: var(--warning);
+}
+
+.statContext.danger {
+  color: var(--danger);
+}
+
+/* Jauge */
+.meter {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-full);
+  transition: width var(--duration-base) var(--ease-out);
+}
+
+.fill-brand {
+  background: var(--chart-series);
+}
+
+.fill-warning {
+  background: var(--warning);
+}
+
+.fill-danger {
+  background: var(--danger);
+}
+
+/* Sélecteur segmenté */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.segment:hover {
+  color: var(--text);
+}
+
+.segmentActive {
+  background: var(--bg-surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.segmentCount {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* Liste de propriétés */
+.dl {
+  margin: 0;
+}
+
+.dlRow {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: var(--space-4);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-md);
+}
+
+.dlRow:last-child {
+  border-bottom: 0;
+}
+
+.dlRow dt {
+  color: var(--text-muted);
+}
+
+.dlRow dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Barre d'outils au-dessus d'un tableau */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}

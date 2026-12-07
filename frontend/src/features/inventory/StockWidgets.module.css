@@ -1,0 +1,25 @@
+.site {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.siteTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.siteName {
+  font-weight: var(--weight-medium);
+}
+
+.sitePercent {
+  font-weight: var(--weight-semibold);
+}
+
+.siteMeta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
