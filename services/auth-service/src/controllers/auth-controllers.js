@@ -59,16 +59,28 @@ async function register(req, res) {
   let body = ''
   for await (const chunk of req) { body += chunk }
  
+  let data
   try {
-    const data = JSON.parse(body)
-    const user = await service.register(data.email, data.password)
-    res.writeHead(201, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ message: 'Compte créé' }))
-  } catch (err) {
-    res.writeHead(400, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: err.message }))
+    data = JSON.parse(body || '{}')
+  } catch {
+    return sendJson(res, 400, { error: 'JSON invalide' })
+  }
+  // Vérifié ici et pas seulement dans le front : n'importe qui peut appeler l'API directement
+  if (typeof data.email !== 'string' || !data.email.trim() || typeof data.password !== 'string') {
+    return sendJson(res, 400, { error: 'Email et mot de passe requis' })
+  }
+  if (data.password.length < 8) {
+    return sendJson(res, 400, { error: 'Le mot de passe doit faire au moins 8 caractères' })
   }
 
+  try {
+    await service.register(data.email.trim(), data.password)
+    sendJson(res, 201, { message: 'Compte créé' })
+  } catch (err) {
+    // 23505 = violation de UNIQUE sur auth.users.email : jamais le message brut de Postgres au client
+    if (err.code === '23505') return sendJson(res, 409, { error: 'Email déjà utilisé' })
+    throw err // autre erreur → 500 dans server.js
+  }
 }
 
 

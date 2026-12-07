@@ -30,7 +30,7 @@ paths:
       summary: Créer un compte client
       description: >
         Le compte reçoit toujours le rôle customer (jamais un rôle choisi par l'appelant).
-        Le mot de passe est haché avec bcrypt avant d'être stocké.
+        Le mot de passe (8 caractères minimum) est haché avec bcrypt avant d'être stocké.
       requestBody:
         required: true
         content:
@@ -47,7 +47,16 @@ paths:
                 properties:
                   message: { type: string, example: Compte créé }
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Email ou mot de passe manquant, mot de passe de moins de 8 caractères, JSON invalide
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Un compte existe déjà avec cet email
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Email déjà utilisé }
 
   /v1/auth/login:
     post:
