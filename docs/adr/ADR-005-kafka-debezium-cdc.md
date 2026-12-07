@@ -1,6 +1,6 @@
 # ADR-005 — Kafka et Debezium (CDC) pour les événements de stock
 
-**Statut** : Acceptée (ingestion) — la partie Spark Structured Streaming sera complétée par une ADR suivante
+**Statut** : Acceptée — la lecture du flux par Spark est décrite dans l'[ADR-006](ADR-006-spark-structured-streaming.md)
 **Volet** : 4 — Temps réel
 
 ## Contexte

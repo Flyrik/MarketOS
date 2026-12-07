@@ -114,6 +114,12 @@ Si Kafka Connect s'arrête, PostgreSQL garde les changements non lus et Kafka
 Connect reprend là où il s'était arrêté. Détails :
 [data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
 
+Spark Structured Streaming lit le topic toutes les 5 s. Il écrit des alertes de stock bas
+(`critique` ≤ 10, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
+en exactly-once grâce au checkpoint et à la déduplication sur le `lsn`. Le job est dans le
+profil `streaming` : `docker compose --profile streaming up -d --build stock-streaming`.
+Détails : [data-engineering/spark/streaming/README.md](data-engineering/spark/streaming/README.md).
+
 Plus de détails : [aide/architecture.md](aide/architecture.md).
 
 | Adresse | Quoi |
@@ -212,6 +218,7 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
 | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
 | [ADR-005](docs/adr/ADR-005-kafka-debezium-cdc.md) | Kafka et Debezium (CDC) pour les événements de stock |
+| [ADR-006](docs/adr/ADR-006-spark-structured-streaming.md) | Spark Structured Streaming pour les alertes de stock |
 
 ## Avancement
 
@@ -220,6 +227,6 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
 | 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
 | 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | service paiement, Saga, circuit breaker |
-| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée | Spark Structured Streaming (fenêtres, watermark, checkpoint, exactly-once), alerte rupture de stock, lag dans Grafana, ADR |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
 | Bonus | double authentification (TOTP) | prédiction |
