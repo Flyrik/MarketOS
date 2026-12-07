@@ -70,21 +70,27 @@ async function createOrder(req, res, user) {
   }
 
   // 3. Vérifier les champs avant d'aller en base (sinon Postgres refuse → 500)
-  if (!customerId || !Number.isInteger(data.total_cents) || data.total_cents < 0) {
-    res.writeHead(400, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: 'customer_id et total_cents (entier >= 0) sont requis' }))
-    return
+  if (!Number.isInteger(customerId) || customerId < 1) {
+    return sendJson(res, 400, { error: 'customer_id requis' })
   }
   if (!STATUSES.includes(status)) {
     return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
   }
 
-  // 4. Appeler le service
-  const order = await service.create(customerId, status, data.total_cents)
-
-  // 5. Renvoyer avec statut 201 (created)
-  res.writeHead(201, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify({ data: order }))
+  // 4. Appeler le service : il lit les prix dans le catalogue (le client n'envoie que les produits)
+  // body attendu : { items: [{ productId, quantity }] } — un total_cents envoyé est ignoré
+  try {
+    const order = await service.createWithItems(customerId, status, data.items)
+    // 5. Renvoyer avec statut 201 (created)
+    sendJson(res, 201, { data: order })
+  } catch (err) {
+    if (err.code === 'INVALID_ORDER') return sendJson(res, 400, { error: err.message })   // la faute de la requête
+    if (err.code === '23503') return sendJson(res, 400, { error: 'Client inconnu' })       // customer_id qui n'existe pas (clé étrangère)
+    if (err.message === 'Catalog unavailable') {
+      return sendJson(res, 503, { error: 'Catalogue indisponible, réessayez dans un instant' }) // notre faute, pas la sienne
+    }
+    throw err // autre erreur → 500 dans server.js
+  }
 
 }
 
