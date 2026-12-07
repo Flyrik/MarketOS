@@ -1,5 +1,5 @@
 // Appelle l'API GraphQL du catalogue : orders ne lit jamais la base MongoDB du catalogue,
-// il passe par son API (un service ne touche pas aux données d'un autre).
+
 // Appel direct sur le réseau Docker, sans Kong : la lecture du catalogue est publique.
 const CATALOG_URL = process.env.CATALOG_URL || 'http://catalog:4000/graphql'
 const TIMEOUT_MS = 3000 // on n'attend pas sans fin un catalogue lent ou en panne

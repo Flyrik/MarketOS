@@ -56,6 +56,38 @@ async function createOrder(customerId, status, totalCents) {
   return result.rows[0]
 }
 
+// Crée la commande ET ses lignes dans UNE transaction : tout ou rien (exigence du Word).
+// items : [{ productId, quantity, unitPriceCents }] (prix déjà lus dans le catalogue par le service)
+async function createOrderWithItems(customerId, status, totalCents, items) {
+  const client = await pool.connect() // une seule connexion pour toutes les requêtes de la transaction
+  try {
+    await client.query('BEGIN')
+    const { rows } = await client.query(
+      'INSERT INTO orders.orders (customer_id, status, total_cents) VALUES ($1, $2, $3) RETURNING *',
+      [customerId, status, totalCents]
+    )
+    const order = rows[0]
+
+    order.items = []
+    for (const item of items) {
+      const line = await client.query(
+        `INSERT INTO orders.order_items (order_id, product_id, quantity, unit_price_cents)
+         VALUES ($1, $2, $3, $4) RETURNING product_id, quantity, unit_price_cents`,
+        [order.id, item.productId, item.quantity, item.unitPriceCents]
+      )
+      order.items.push(line.rows[0])
+    }
+
+    await client.query('COMMIT')
+    return order
+  } catch (err) {
+    await client.query('ROLLBACK') // une ligne échoue → la commande n'est pas créée non plus
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
 async function updateOrderStatus(id, status) {
   const result = await pool.query(
     'UPDATE orders.orders SET status = $1 WHERE id = $2 RETURNING *',
@@ -67,4 +99,4 @@ async function updateOrderStatus(id, status) {
 
 
 
-module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, updateOrderStatus, createCustomer, getCustomerByUserId}
+module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}
