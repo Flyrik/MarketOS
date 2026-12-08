@@ -184,7 +184,8 @@ Un nouveau compte créé avec `POST /v1/auth/register` reçoit toujours le rôle
 | auth | [services/auth-service](services/auth-service) | REST | [openapi.yaml](services/auth-service/openapi.yaml) | — |
 | orders | [services/order-service](services/order-service) | REST | [openapi.yaml](services/order-service/openapi.yaml) | [README](services/order-service/README.md) |
 | inventory | [services/inventory](services/inventory) | REST | [openapi.yaml](services/inventory/openapi.yaml) | [README](services/inventory/README.md) |
-| catalog | [services/catalog](services/catalog) | GraphQL | schéma dans `src/server.js` | — |
+| payment | [services/payment](services/payment) | REST (réseau Docker seulement) | [openapi.yaml](services/payment/openapi.yaml) | [README](services/payment/README.md) |
+| catalog | [services/catalog](services/catalog) | GraphQL | [schema.graphql](services/catalog/src/schema.graphql) | [README](services/catalog/README.md) |
 | gateway | [gateway/kong.yml](gateway/kong.yml) | — | — | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) |
 
 Pour lire un contrat OpenAPI : coller le fichier sur https://editor.swagger.io.
@@ -219,7 +220,7 @@ scripts/          requêtes de démonstration (EXPLAIN)
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
 | 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
-| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | service paiement, Saga, circuit breaker |
+| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | Saga et circuit breaker dans orders (appel de inventory et payment) |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée | Spark Structured Streaming (fenêtres, watermark, checkpoint, exactly-once), alerte rupture de stock, lag dans Grafana, ADR |
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
 | Bonus | double authentification (TOTP) | prédiction |
