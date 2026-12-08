@@ -212,8 +212,7 @@ Pour lire un contrat OpenAPI : coller le fichier sur https://editor.swagger.io.
 services/         les microservices (un dossier par service)
 gateway/          configuration de Kong (kong.yml)
 database/         scripts d'initialisation PostgreSQL et MongoDB
-data/             jobs de données (raw-ingestion → Data Lake)
-data-lake/        zones raw / staging / curated / consumption
+data/             jobs de données (raw-ingestion → Data Lake, stocké dans RustFS, bucket market-data)
 data-engineering/ Kafka, Spark (batch : zones du Data Lake ; streaming), qualité des données
 frontend/         tableau de bord React
 docs/             matrice des droits (rbac.md) et ADR
