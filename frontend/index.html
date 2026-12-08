@@ -1,10 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="description" content="MarketOS — console d’exploitation : catalogue, stock et réservations." />
+    <title>MarketOS</title>
+    <script>
+      // Applique le thème avant le premier rendu pour éviter un flash de couleur.
+      ;(function () {
+        var stored = localStorage.getItem('marketos.theme')
+        var dark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

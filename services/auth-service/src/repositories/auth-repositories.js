@@ -57,5 +57,24 @@ async function findValidRefreshToken(tokenHash) {
 async function deleteRefreshToken(tokenHash) {
   await pool.query('DELETE FROM auth.refresh_tokens WHERE token_hash = $1', [tokenHash])
 }
-    
-module.exports = { findByEmail, getRoles , register , saveRefreshToken, findValidRefreshToken, deleteRefreshToken }
+
+// On ajoute une fonction pour sauvegarder le secret TOTP pour un utilisateur donné
+async function saveTotpSecret(userId, secret) {
+  await pool.query(
+    'UPDATE auth.users SET totp_secret = $1 WHERE id = $2',
+    [secret, userId])
+}
+// On ajoute une fonction pour activer la 2FA pour un utilisateur donné
+async function enableTotp(userId) {
+  await pool.query(
+    'UPDATE auth.users SET totp_enabled = TRUE WHERE id = $1',
+    [userId])
+}
+
+// Le compte à partir de son id (le "sub" du jeton) : sert à la 2FA (lire totp_secret, totp_enabled)
+async function findById(id) {
+  const result = await pool.query('SELECT * FROM auth.users WHERE id = $1', [id])
+  return result.rows[0]
+}
+
+module.exports = { findByEmail, findById, getRoles , register , saveRefreshToken, findValidRefreshToken, deleteRefreshToken, saveTotpSecret, enableTotp }

@@ -1,0 +1,262 @@
+# Contrat de l'API Paiement (service payment).
+# Droits par rôle : voir docs/rbac.md
+
+openapi: 3.0.3
+info:
+  title: Market Payment API
+  version: 1.0.0
+  description: >
+    Enregistre le paiement d'une commande. Seul le service orders l'appelle,
+    sur le réseau Docker (pas de route dans Kong), avec un jeton court
+    service_account. Un paiement au-dessus de 200 € est refusé ; le refus est
+    enregistré et renvoyé avec le statut "refused" pour que orders déclenche la
+    Saga (rendre le stock). Une même Idempotency-Key rejouée ne paie jamais deux fois.
+servers:
+  - url: http://payment:4004          # réseau Docker uniquement
+
+# Par défaut, TOUTES les routes demandent un JWT (défini dans components/securitySchemes)
+security:
+  - bearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      summary: Vérifier la connexion à PostgreSQL
+      description: Utilisé par le healthcheck Docker. Sans jeton.
+      security: []
+      responses:
+        "200":
+          description: Service disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/payments:
+    post:
+      summary: Payer une commande
+      description: >
+        Rôles : service_account (même admin ne peut pas, voir note 8 de docs/rbac.md).
+        Montant ≤ 20000 centimes (200 €) → "completed". Au-dessus → "refused"
+        avec refusalReason AMOUNT_ABOVE_LIMIT. Les deux sont enregistrés et
+        renvoyés en 201 : un refus n'est pas une erreur technique. Si orders
+        n'a pas reçu la réponse (timeout), il renvoie la même requête avec la
+        même Idempotency-Key et reçoit le même paiement (200).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentInput"
+            example:
+              orderId: 42
+              amountCents: 11900
+      responses:
+        "201":
+          description: Paiement enregistré (accepté ou refusé)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Payment"
+              examples:
+                accepte:
+                  value:
+                    data:
+                      paymentId: 8
+                      orderId: 42
+                      amountCents: 11900
+                      status: completed
+                      refusalReason: null
+                      idempotencyKey: order-42-payment
+                      createdAt: "2026-12-07T20:30:00.000Z"
+                refuse:
+                  value:
+                    data:
+                      paymentId: 9
+                      orderId: 43
+                      amountCents: 25000
+                      status: refused
+                      refusalReason: AMOUNT_ABOVE_LIMIT
+                      idempotencyKey: order-43-payment
+                      createdAt: "2026-12-07T20:31:00.000Z"
+        "200":
+          description: Même requête rejouée avec la même Idempotency-Key ; rien n'est payé une deuxième fois
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            IDEMPOTENCY_KEY_REUSED : la clé a déjà servi pour une autre demande.
+            ORDER_ALREADY_PAID : cette commande a déjà un paiement accepté.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/payments/{paymentId}:
+    get:
+      summary: Lire un paiement
+      description: "Rôles : service_account."
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Le paiement
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: PAYMENT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Jeton court service_account fabriqué par le service orders.
+        Contient sub, roles et exp.
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Identifiant unique de la tentative de paiement (8 à 128 caractères), par exemple order-42-payment
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+  schemas:
+    PaymentInput:
+      type: object
+      required: [orderId, amountCents]
+      properties:
+        orderId:
+          type: integer
+          minimum: 1
+        amountCents:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Montant en centimes
+    Payment:
+      type: object
+      properties:
+        paymentId:
+          type: integer
+        orderId:
+          type: integer
+        amountCents:
+          type: integer
+        status:
+          type: string
+          enum: [completed, refused, pending, refunded]
+          description: Le service écrit completed ou refused ; pending et refunded viennent des données de test
+        refusalReason:
+          type: string
+          nullable: true
+          enum: [AMOUNT_ABOVE_LIMIT, null]
+        idempotencyKey:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+  responses:
+    BadRequest:
+      description: Entrée invalide (INVALID_INPUT, INVALID_JSON, INVALID_IDEMPOTENCY_KEY)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Jeton manquant, invalide ou expiré
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: UNAUTHENTICATED
+              message: Jeton manquant ou invalide.
+    Forbidden:
+      description: Le rôle du jeton ne permet pas cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: FORBIDDEN
+              message: Accès refusé.
+    PayloadTooLarge:
+      description: Corps de requête supérieur à 1 Mo
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Erreur interne
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

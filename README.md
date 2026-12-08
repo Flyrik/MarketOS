@@ -112,12 +112,34 @@ Kong — API gateway (:8000)        vérifie le JWT (401), limite les appels (42
   tables d'un autre. Les liens entre services (`product_id`, `order_id`,
   `user_id`) n'ont pas de clé étrangère, c'est le code qui les vérifie.
 
+**Temps réel (volet 4)** : les changements du stock partent vers Kafka sans
+toucher au code des services (CDC) :
+
+```
+UPDATE inventory.stock → journal PostgreSQL (WAL) → Debezium (Kafka Connect)
+                       → topic Kafka market.inventory.stock → Spark Structured Streaming
+```
+
+Si Kafka Connect s'arrête, PostgreSQL garde les changements non lus et Kafka
+Connect reprend là où il s'était arrêté. Détails :
+[data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
+
+Spark Structured Streaming lit le topic toutes les 5 s. Il écrit des alertes de stock bas
+(`critique` ≤ 10, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
+en exactly-once grâce au checkpoint et à la déduplication sur le `lsn`. Le job est dans le
+profil `streaming` : `docker compose --profile streaming up -d --build stock-streaming`.
+Détails : [data-engineering/spark/streaming/README.md](data-engineering/spark/streaming/README.md).
+
 Plus de détails : [aide/architecture.md](aide/architecture.md).
 
 | Adresse | Quoi |
 |---|---|
 | http://localhost:8000 | API (via Kong) |
 | http://localhost:8100/metrics | Métriques Prometheus de Kong |
+| http://localhost:9090 | Prometheus (collecte des métriques) |
+| http://localhost:3000 | Grafana : dashboard « Market : plateforme » (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD`) |
+| http://localhost:8083/connectors/inventory-stock/status | État du connecteur Debezium (Kafka Connect) |
+| localhost:9094 | Kafka, depuis ta machine (les conteneurs utilisent `kafka:9092`) |
 | http://localhost:9101 | Console du stockage objet (RustFS) |
 | localhost:5432 / localhost:27017 | PostgreSQL / MongoDB (accès local uniquement) |
 
@@ -139,6 +161,21 @@ Rôles : `admin`, `catalog_manager`, `analyst`, `logistics`, `service_account`,
 pour commander. Ils ne voient que leurs propres commandes.
 
 La matrice complète des droits : [docs/rbac.md](docs/rbac.md).
+
+### Double authentification (bonus)
+
+Chaque utilisateur peut activer un code à 6 chiffres (TOTP, compatible Google
+Authenticator), en plus du mot de passe :
+
+1. **Activer** (connecté) : `POST /v1/auth/2fa/setup` → un QR code à scanner,
+   puis `POST /v1/auth/2fa/enable` avec le premier code de l'appli.
+2. **Se connecter** ensuite : `POST /v1/auth/login` renvoie un `mfaToken` au
+   lieu des jetons, puis `POST /v1/auth/2fa/verify` avec le `mfaToken` et le
+   code → JWT + refresh token.
+
+Le `mfaToken` dure 5 minutes et ne donne accès à rien d'autre (Kong le refuse).
+Détails : contrat [openapi.yaml](services/auth-service/openapi.yaml) et note 9
+de la [matrice](docs/rbac.md).
 
 ### Comptes de test
 
@@ -163,7 +200,8 @@ Un nouveau compte créé avec `POST /v1/auth/register` reçoit toujours le rôle
 | auth | [services/auth-service](services/auth-service) | REST | [openapi.yaml](services/auth-service/openapi.yaml) | — |
 | orders | [services/order-service](services/order-service) | REST | [openapi.yaml](services/order-service/openapi.yaml) | [README](services/order-service/README.md) |
 | inventory | [services/inventory](services/inventory) | REST | [openapi.yaml](services/inventory/openapi.yaml) | [README](services/inventory/README.md) |
-| catalog | [services/catalog](services/catalog) | GraphQL | schéma dans `src/server.js` | — |
+| payment | [services/payment](services/payment) | REST (réseau Docker seulement) | [openapi.yaml](services/payment/openapi.yaml) | [README](services/payment/README.md) |
+| catalog | [services/catalog](services/catalog) | GraphQL | [schema.graphql](services/catalog/src/schema.graphql) | [README](services/catalog/README.md) |
 | gateway | [gateway/kong.yml](gateway/kong.yml) | — | — | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) |
 
 Pour lire un contrat OpenAPI : coller le fichier sur https://editor.swagger.io.
@@ -191,13 +229,18 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
 | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
 | [ADR-004](docs/adr/ADR-004-data-lake-delta.md) | Data Lake : RustFS, 4 zones, Delta Lake et Spark |
+| [ADR-005](docs/adr/ADR-005-kafka-debezium-cdc.md) | Kafka et Debezium (CDC) pour les événements de stock |
+| [ADR-006](docs/adr/ADR-006-spark-structured-streaming.md) | Spark Structured Streaming pour les alertes de stock |
 
 ## Avancement
 
 | Volet | Fait | Reste à faire |
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
+
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
-| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles et refresh token, contrats OpenAPI d'auth et orders | service paiement, Saga, circuit breaker, Prometheus + Grafana, rôles dans catalog et inventory |
-| 4. Temps réel | — | Kafka, Spark Structured Streaming, alertes |
+| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | Saga et circuit breaker dans orders (appel de inventory et payment) |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
+
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
+| Bonus | double authentification (TOTP) | prédiction |

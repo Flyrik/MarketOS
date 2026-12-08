@@ -1,0 +1,151 @@
+/*
+ * Design tokens MarketOS.
+ * Toute valeur visuelle (couleur, espacement, rayon, ombre, typo) passe par ces
+ * variables : les composants n'écrivent jamais de couleur en dur.
+ * Le thème sombre redéfinit les mêmes jetons via [data-theme='dark'].
+ */
+
+:root {
+  /* Typographie */
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+
+  --text-xs: 0.75rem;   /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.875rem;  /* 14 */
+  --text-lg: 1rem;      /* 16 */
+  --text-xl: 1.25rem;   /* 20 */
+  --text-2xl: 1.5rem;   /* 24 */
+  --text-3xl: 1.875rem; /* 30 */
+
+  --weight-regular: 430;
+  --weight-medium: 520;
+  --weight-semibold: 600;
+
+  /* Espacements (grille de 4 px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Rayons */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* Dimensions de structure */
+  --sidebar-width: 248px;
+  --topbar-height: 56px;
+  --content-max: 1360px;
+  --control-sm: 28px;
+  --control-md: 34px;
+
+  /* Mouvement */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+
+  /* Couches */
+  --z-sidebar: 30;
+  --z-topbar: 20;
+  --z-overlay: 50;
+  --z-toast: 60;
+
+  /* ---------- Couleurs : thème clair ---------- */
+  color-scheme: light;
+
+  --bg-canvas: #f5f6f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f0f2ef;
+  --bg-muted: #e7eae6;
+  --bg-sidebar: #fbfbfa;
+  --bg-hover: rgba(20, 26, 23, 0.045);
+  --bg-active: rgba(20, 26, 23, 0.075);
+  --bg-overlay: rgba(14, 18, 16, 0.42);
+
+  --border: #e2e5e1;
+  --border-strong: #cdd2cc;
+
+  --text: #141a17;
+  --text-secondary: #4a544f;
+  --text-muted: #6b756f;
+  --text-inverse: #ffffff;
+
+  --brand: #0f6e56;
+  --brand-hover: #0b5a46;
+  --brand-subtle: #e5f1ec;
+  --brand-text: #0b5a46;
+  --brand-contrast: #ffffff;
+
+  --success: #1a7f4b;
+  --success-subtle: #e6f4ec;
+  --warning: #a6560a;
+  --warning-subtle: #fbf0e1;
+  --danger: #c3322b;
+  --danger-hover: #a72822;
+  --danger-subtle: #fbeceb;
+  --info: #2459b8;
+  --info-subtle: #e9f0fb;
+
+  /* Visualisation : série unique = teinte de marque */
+  --chart-series: #1f8a6c;
+  --chart-grid: #e8ebe7;
+
+  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px rgba(15, 110, 86, 0.45);
+
+  --shadow-xs: 0 1px 2px rgba(16, 24, 20, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 20, 0.07), 0 1px 2px rgba(16, 24, 20, 0.04);
+  --shadow-lg: 0 12px 32px -8px rgba(16, 24, 20, 0.18), 0 4px 8px -4px rgba(16, 24, 20, 0.08);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #0c0f0e;
+  --bg-surface: #131816;
+  --bg-subtle: #191f1c;
+  --bg-muted: #222a26;
+  --bg-sidebar: #0f1311;
+  --bg-hover: rgba(232, 236, 234, 0.055);
+  --bg-active: rgba(232, 236, 234, 0.09);
+  --bg-overlay: rgba(0, 0, 0, 0.6);
+
+  --border: #252d29;
+  --border-strong: #35403a;
+
+  --text: #e8ecea;
+  --text-secondary: #aab4af;
+  --text-muted: #7f8a85;
+  --text-inverse: #0c0f0e;
+
+  --brand: #3fb68f;
+  --brand-hover: #5cc7a3;
+  --brand-subtle: rgba(63, 182, 143, 0.13);
+  --brand-text: #6fd3ae;
+  --brand-contrast: #06120d;
+
+  --success: #4cc283;
+  --success-subtle: rgba(76, 194, 131, 0.13);
+  --warning: #e6a04a;
+  --warning-subtle: rgba(230, 160, 74, 0.13);
+  --danger: #f07167;
+  --danger-hover: #f58a81;
+  --danger-subtle: rgba(240, 113, 103, 0.13);
+  --info: #6ea1f2;
+  --info-subtle: rgba(110, 161, 242, 0.13);
+
+  --chart-series: #3fb68f;
+  --chart-grid: #222a26;
+
+  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px rgba(63, 182, 143, 0.55);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 4px 10px -4px rgba(0, 0, 0, 0.4);
+}

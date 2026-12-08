@@ -1,0 +1,33 @@
+.sites {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.services {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.service:last-child {
+  border-bottom: 0;
+}
+
+.serviceName {
+  font-weight: var(--weight-medium);
+}
+
+.serviceMeta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
