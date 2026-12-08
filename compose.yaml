@@ -105,6 +105,21 @@ services: #nos services (conteneurs) à lancer
       rustfs:
         condition: service_healthy
 
+  # Data Lake : raw → staging → curated → consumption (Spark + Delta Lake), à lancer après raw-ingestion
+  lake-transform:
+    build:
+      context: ./data-engineering/spark/batch
+    profiles:
+      - data
+    environment:
+      OBJECT_STORAGE_ENDPOINT: http://rustfs:9000
+      OBJECT_STORAGE_BUCKET: market-data
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Define OBJECT_STORAGE_SECRET_KEY in .env}
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
   catalog:
     build:
       context: ./services/catalog

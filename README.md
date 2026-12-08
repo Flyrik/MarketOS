@@ -68,6 +68,16 @@ npm run dev
 
 Il est servi sur http://localhost:5173.
 
+**5. Le Data Lake (à la demande) :**
+
+```powershell
+docker compose --profile data run --rm raw-ingestion    # copie des bases dans la zone raw
+docker compose --profile data run --rm lake-transform   # staging → curated → consumption (Spark + Delta)
+```
+
+Détails, time-travel et catalogue de données :
+[data-engineering/spark/batch/README.md](data-engineering/spark/batch/README.md).
+
 ### Repartir d'une base vide
 
 Les scripts d'initialisation ne s'exécutent que sur des volumes vides. Après
@@ -204,7 +214,7 @@ gateway/          configuration de Kong (kong.yml)
 database/         scripts d'initialisation PostgreSQL et MongoDB
 data/             jobs de données (raw-ingestion → Data Lake)
 data-lake/        zones raw / staging / curated / consumption
-data-engineering/ Kafka, Spark (batch et streaming), qualité des données
+data-engineering/ Kafka, Spark (batch : zones du Data Lake ; streaming), qualité des données
 frontend/         tableau de bord React
 docs/             matrice des droits (rbac.md) et ADR
 aide/             notes d'architecture
@@ -218,6 +228,7 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | [ADR-001](docs/adr/ADR-001-postgres.md) | PostgreSQL pour les commandes et le stock |
 | [ADR-002](docs/adr/ADR-002-mongodb.md) | MongoDB pour le catalogue |
 | [ADR-003](docs/adr/ADR-003-api-gateway-kong.md) | Kong comme API gateway |
+| [ADR-004](docs/adr/ADR-004-data-lake-delta.md) | Data Lake : RustFS, 4 zones, Delta Lake et Spark |
 | [ADR-005](docs/adr/ADR-005-kafka-debezium-cdc.md) | Kafka et Debezium (CDC) pour les événements de stock |
 | [ADR-006](docs/adr/ADR-006-spark-structured-streaming.md) | Spark Structured Streaming pour les alertes de stock |
 
@@ -226,9 +237,10 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | Volet | Fait | Reste à faire |
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
-| 2. Data Lake | ingestion raw vers le stockage objet | zones staging / curated / consumption, Delta Lake, Spark, qualité, catalogue de données |
-| 3. Microservices | 4 services, Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | service paiement, Saga, circuit breaker |
-| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée | Spark Structured Streaming (fenêtres, watermark, checkpoint, exactly-once), alerte rupture de stock, lag dans Grafana, ADR |
+
+| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
+| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana | Saga et circuit breaker dans orders (appel de inventory et payment) |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
 
 | Transverse | secrets dans `.env` | tests automatisés et intégration continue |
 | Bonus | double authentification (TOTP) | prédiction |
