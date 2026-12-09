@@ -17,6 +17,7 @@ services: #nos services (conteneurs) à lancer
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
       TEST_USERS_PASSWORD: ${TEST_USERS_PASSWORD:?Define TEST_USERS_PASSWORD in .env}
+      SVC_ORDERS_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env} # compte technique svc-orders (04-users.sh)
 
     ports:
       - "127.0.0.1:5432:5432"
