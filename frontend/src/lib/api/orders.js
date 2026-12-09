@@ -23,13 +23,14 @@ export async function listOrders({ signal } = {}) {
 
 /**
  * admin : commande pour la fiche client indiquée.
- * customer : commande pour sa propre fiche ; customer_id et status sont ignorés par le service.
+ * customer : commande pour sa propre fiche ; customer_id est ignoré par le service.
  * items : [{ productId, quantity }]. Jamais de prix : le service le lit dans le catalogue.
+ * Le statut renvoyé est décidé par la Saga : paid, ou payment_failed (stock rendu).
  */
-export async function createOrder({ customerId, items, status }) {
+export async function createOrder({ customerId, items }) {
   const { data } = await request(`${BASE}/orders`, {
     method: 'POST',
-    body: { customer_id: customerId, items, status },
+    body: { customer_id: customerId, items },
     service: SERVICE,
   })
   return toOrder(data)

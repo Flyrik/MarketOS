@@ -67,7 +67,6 @@ function ProfileForm({ onCreated, onCancel }) {
 function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
   const [customerId, setCustomerId] = useState('')
   const [lines, setLines] = useState([{ productId: '', quantity: 1 }])
-  const [status, setStatus] = useState('pending')
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const create = useCreateOrder()
@@ -93,8 +92,13 @@ function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
     if (Object.keys(nextErrors).length) return
 
     try {
-      const order = await create.mutateAsync(asCustomer ? { items } : { customerId: Number(customerId), items, status })
-      toast.success('Commande créée', `Commande #${order.id} · ${formatCents(order.totalCents)}`)
+      const order = await create.mutateAsync(asCustomer ? { items } : { customerId: Number(customerId), items })
+      // La Saga a déjà tenté le paiement : la commande existe dans les deux cas
+      if (order.status === 'payment_failed') {
+        toast.error('Paiement refusé', `Commande #${order.id} · ${formatCents(order.totalCents)} : le stock réservé a été rendu.`)
+      } else {
+        toast.success('Commande payée', `Commande #${order.id} · ${formatCents(order.totalCents)}`)
+      }
       onDone()
     } catch (error) {
       if (asCustomer && isMissingProfile(error)) return onMissingProfile()
@@ -135,20 +139,7 @@ function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
         Ajouter un produit
       </Button>
       <p className={styles.hint}>Total estimé : {formatCents(estimatedCents)} (le prix final est calculé par le serveur).</p>
-      <FormGrid columns={1}>
-        {!asCustomer && (
-          <Field label="Statut initial">
-            <Select value={status} onChange={(event) => setStatus(event.target.value)}>
-              {ORDER_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {ORDER_STATUS_META[value].label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-      </FormGrid>
-      {asCustomer && <p className={styles.hint}>Votre commande est créée en attente de paiement.</p>}
+      <p className={styles.hint}>Le stock est réservé puis le paiement est fait tout de suite (refusé au-dessus de 200 €).</p>
       <div className={styles.formFooter}>
         <Button onClick={onCancel} disabled={create.isPending}>
           Annuler

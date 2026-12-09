@@ -52,12 +52,18 @@ paths:
       summary: Créer une commande
       description: >
         Rôles : admin, service_account, customer.
-        Pour un customer, customer_id et status sont IGNORÉS : la commande est rattachée
-        à sa propre fiche client (trouvée grâce au sub du JWT) et créée en pending.
+        Pour un customer, customer_id est IGNORÉ : la commande est rattachée
+        à sa propre fiche client (trouvée grâce au sub du JWT).
         Il doit d'abord avoir créé sa fiche (POST /v1/customers/me), sinon 409.
         Le client envoie les produits, JAMAIS le prix : le service lit le prix de chaque
         produit dans l'API du catalogue et calcule le total. La commande et ses lignes
         sont enregistrées dans une transaction (tout ou rien).
+
+
+        Saga : le service réserve le stock (inventory), puis paie (payment).
+        Paiement accepté → status paid. Paiement refusé (au-dessus de 200 €) → le stock
+        réservé est rendu et status payment_failed (la réponse reste 201 : la commande existe).
+        Le status n'est jamais choisi par l'appelant.
       requestBody:
         required: true
         content:
@@ -76,13 +82,11 @@ paths:
                   type: integer
                   description: Obligatoire pour admin et service_account, ignoré pour un customer
                   example: 2
-                status:
-                  type: string
-                  enum: [pending, paid, payment_failed, preparing, shipped, delivered, cancelled]
-                  description: Optionnel (pending par défaut), ignoré pour un customer
       responses:
         "201":
-          description: Commande créée, avec ses lignes et le total calculé par le serveur
+          description: >
+            Commande créée, avec ses lignes et le total calculé par le serveur.
+            status = paid (paiement accepté) ou payment_failed (paiement refusé, stock rendu).
           content:
             application/json:
               schema:
@@ -101,19 +105,28 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Le customer n'a pas encore de fiche client
+          description: Le customer n'a pas encore de fiche client, ou le stock est insuffisant
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-              example:
-                error: "Créez d'abord votre profil client"
+              examples:
+                profil:
+                  value: { error: "Créez d'abord votre profil client" }
+                stock:
+                  value: { error: "Stock insuffisant pour le produit 4" }
         "503":
-          description: Le catalogue ne répond pas (délai de 3 s dépassé ou service arrêté) ; réessayer plus tard
+          description: >
+            Un service dont dépend la commande ne répond pas (catalogue, stock, paiement ou auth :
+            délai de 3 s dépassé ou service arrêté) ; réessayer plus tard
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: "Catalogue indisponible, réessayez dans un instant" }
+              examples:
+                catalogue:
+                  value: { error: "Catalogue indisponible, réessayez dans un instant" }
+                autre:
+                  value: { error: "Service momentanément indisponible, réessayez dans un instant" }
 
   # ── /v1/orders/{id} : une commande précise ────────────────────────────────
   /v1/orders/{id}:
