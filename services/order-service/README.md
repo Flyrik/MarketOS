@@ -32,6 +32,7 @@ src/
 ├── controllers/              lit la requête HTTP, choisit le code de réponse
 ├── services/                 règles métier (ex. : l'email vient du jeton)
 ├── repositories/             requêtes SQL
+├── clients/                  appels aux autres services (catalog, auth, inventory, payment)
 └── config/db.js              pool de connexions PostgreSQL
 ```
 
@@ -63,7 +64,7 @@ La matrice complète des droits est dans [docs/rbac.md](../../docs/rbac.md).
 |---|---|---|
 | `GET /v1/orders` | admin, analyst, logistics, service_account, customer | Lister les commandes. Un customer ne reçoit que les siennes. |
 | `GET /v1/orders/{id}` | admin, analyst, logistics, service_account, customer | Lire une commande. Un customer reçoit 404 si elle n'est pas à lui. |
-| `POST /v1/orders` | admin, service_account, customer | Créer une commande. Un customer commande pour sa propre fiche (409 s'il n'en a pas), toujours en `pending`. |
+| `POST /v1/orders` | admin, service_account, customer | Créer une commande : Saga réserver → payer (voir plus bas). Un customer commande pour sa propre fiche (409 s'il n'en a pas). |
 | `PUT /v1/orders/{id}` | admin, logistics, service_account | Changer le statut (`paid`, `shipped`, `cancelled`). |
 | `POST /v1/customers/me` | customer | Créer sa fiche client (une seule par compte). |
 
@@ -111,8 +112,9 @@ Invoke-RestMethod -Method Post http://localhost:8000/v1/customers/me `
 | 401 | Jeton absent, invalide ou expiré |
 | 403 | Le rôle n'a pas le droit sur cette route |
 | 404 | Route ou commande introuvable (ou commande d'un autre client) |
-| 409 | Conflit avec l'état actuel (fiche déjà existante) |
+| 409 | Conflit avec l'état actuel (fiche déjà existante, stock insuffisant) |
 | 500 | Erreur interne |
+| 503 | Un service appelé (catalogue, stock, paiement, auth) ne répond pas |
 
 ## Tester
 
@@ -139,10 +141,75 @@ Résultats attendus : `client@` voit ses 2 commandes, `admin@` les voit toutes,
 `client@` reçoit 404 sur `GET /v1/orders/1` (commande d'un autre client), et
 `catalogue@` reçoit 403 sur `GET /v1/orders`.
 
+## Saga de commande
+
+Une commande touche 3 services. `orders` les orchestre avec son compte
+technique `svc-orders` (rôle `service_account`, `clients/auth-client.js`),
+directement sur le réseau Docker, sans Kong :
+
+```
+1. prix lus dans le catalogue, total calculé par le serveur
+2. un entrepôt par produit (inventory) ── pas assez ? → 409, rien n'est créé
+3. commande + lignes en pending (une transaction)
+4. réserver le stock (inventory) ─────── échec ? → cancelled
+5. payer (payment)
+     ├─ accepté → confirmer la réservation       → paid
+     ├─ refusé  → RENDRE LE STOCK (compensation) → payment_failed
+     └─ pas de réponse → stock gardé, pending, 503 (le client a peut-être payé)
+```
+
+Les clés d'idempotence dépendent de la commande (`order-<id>-reserve`,
+`order-<id>-pay`) : si `orders` réessaie, le stock n'est pas retiré deux fois
+et le client n'est pas débité deux fois. Le statut est toujours décidé par la
+Saga, jamais par l'appelant. Chaque étape écrit une ligne JSON dans les logs :
+
+```json
+{"saga":"order","orderId":48,"step":"created","totalCents":52900}
+{"saga":"order","orderId":48,"step":"reserved","reservationId":"20e96f1d-…"}
+{"saga":"order","orderId":48,"step":"payment_failed"}
+```
+
+### Démo (PowerShell, à la racine du projet)
+
+Le client commande ; le compte `logistique@` sert à lire le stock (un client
+n'y a pas accès : 403).
+
+```powershell
+$pw  = (Select-String '^TEST_USERS_PASSWORD=' .env).Line.Split('=', 2)[1]
+$K   = 'http://localhost:8000'
+function Get-Token($email) {
+  (Invoke-RestMethod -Method Post "$K/v1/auth/login" -ContentType 'application/json' `
+    -Body (@{ email = $email; password = $pw } | ConvertTo-Json)).token
+}
+$client = @{ Authorization = "Bearer $(Get-Token 'client@marketchicken.com')" }
+$logi   = @{ Authorization = "Bearer $(Get-Token 'logistique@marketchicken.com')" }
+function Get-Stock($id) { (Invoke-RestMethod "$K/v1/stock?productId=$id" -Headers $logi).data[0].availableQuantity }
+function New-Order($id, $qty) {
+  Invoke-RestMethod -Method Post "$K/v1/orders" -Headers $client -ContentType 'application/json' `
+    -Body (@{ items = @(@{ productId = $id; quantity = $qty }) } | ConvertTo-Json -Depth 3)
+}
+
+# A. 99 € : paiement accepté, le stock baisse de 1
+Get-Stock 8; (New-Order 8 1).data | Select-Object id, status, total_cents; Get-Stock 8
+
+# B. 529 € (plafond 200 €) : paiement refusé, le stock est RENDU (même valeur avant / après)
+Get-Stock 4; (New-Order 4 1).data | Select-Object id, status, total_cents; Get-Stock 4
+
+# C. plus que le stock : 409, rien n'est créé
+New-Order 4 20
+
+# Les étapes de la Saga
+docker compose logs orders --since 5m | Select-String '"saga"'
+```
+
+| Cas | Réponse | Stock |
+|---|---|---|
+| A. 99 € | `201`, `paid` | baisse de 1 |
+| B. 529 € | `201`, `payment_failed` | inchangé (réservé puis rendu) |
+| C. 20 × un produit en stock 15 | `409 Stock insuffisant pour le produit 4` | inchangé |
+
 ## Reste à faire
 
-- Calculer `total_cents` côté serveur avec les prix du catalogue, au lieu de
-  le lire dans le body.
-- Saga de commande : réservation du stock (service inventory), paiement,
-  compensation en cas d'échec.
-- Contrat OpenAPI (`openapi.yaml`) et tests automatisés.
+- Retry et circuit breaker sur les appels à inventory et payment (une réponse
+  perdue laisse aujourd'hui la commande en `pending` avec son stock réservé).
+- Tests automatisés.
