@@ -40,7 +40,7 @@
 ## Notes
 
 1. **register** crée toujours un compte avec le rôle `customer`, jamais un autre rôle choisi par l'appelant. Les comptes internes (admin, analyst…) sont créés par un admin.
-2. **service_account** ne se connecte pas à l'écran : il utilise une clé d'API technique, avec un rôle limité aux appels dont son service a besoin.
+2. **service_account** est le compte d'un programme, pas d'une personne. Le service orders a son compte technique `svc-orders@marketchicken.com` (créé par `04-users.sh`), avec **son propre mot de passe** `SVC_ORDERS_PASSWORD` dans `.env` : c'est sa clé d'API, séparée des comptes de test. orders se connecte seul (`POST /v1/auth/login` sur le réseau Docker, `clients/auth-client.js`), garde le jeton et le renouvelle 1 min avant ses 15 min. Le rôle est limité aux appels de la Saga : réserver ou rendre du stock, payer.
 3. **`/graphql` est public dans Kong** pour que les clients consultent le catalogue sans compte. Les mutations sont donc contrôlées **dans le service catalog** : sans jeton 401, mauvais rôle 403.
 4. **customer** ne voit et ne crée que ses propres commandes : le service orders relie le `sub` du jeton au client (`orders.customers.user_id`) et filtre dessus.
 5. **Appels entre services** (Commandes → Stock, Commandes → Paiement) : ils passent par le réseau Docker, pas par Kong. Le service appelé vérifie lui-même la clé du `service_account`.

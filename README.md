@@ -193,6 +193,11 @@ partagent le mot de passe `TEST_USERS_PASSWORD` du fichier `.env`.
 Un nouveau compte créé avec `POST /v1/auth/register` reçoit toujours le rôle
 `customer`.
 
+Le même script crée aussi le **compte technique** `svc-orders@marketchicken.com`
+(rôle `service_account`), avec son propre mot de passe `SVC_ORDERS_PASSWORD`.
+Ce n'est pas un compte pour l'écran : le service orders s'en sert pour appeler
+inventory et payment (note 2 de la [matrice](docs/rbac.md)).
+
 ## Services
 
 | Service | Dossier | API | Contrat | Doc |
