@@ -234,6 +234,9 @@ services: #nos services (conteneurs) à lancer
       DB_USER: orders_svc
       DB_PASSWORD: ${ORDERS_DB_PASSWORD:?Define ORDERS_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
+      # compte technique pour appeler inventory et payment (clients/auth-client.js)
+      SVC_EMAIL: svc-orders@marketchicken.com
+      SVC_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env}
       # PORT: 4002
     # ports:
     #   - "127.0.0.1:4002:4002"
