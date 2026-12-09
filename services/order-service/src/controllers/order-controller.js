@@ -52,9 +52,8 @@ async function createOrder(req, res, user) {
 
   // 2. Qui est le client de cette commande ?
   let customerId
-  let status
   if (user.roles.includes('customer')) {
-    // Customer : SA fiche, trouvée grâce au jeton. Le customer_id et le status du body sont ignorés.
+    // Customer : SA fiche, trouvée grâce au jeton. Le customer_id du body est ignoré.
     const customer = await service.getCustomerByUserId(user.sub)
     if (!customer) {
       res.writeHead(409, { 'Content-Type': 'application/json' })
@@ -62,32 +61,32 @@ async function createOrder(req, res, user) {
       return
     }
     customerId = customer.id
-    status = 'pending' // une nouvelle commande n'est jamais payée d'avance
   } else {
     // admin / service_account : commandent pour le client indiqué dans le body
     customerId = data.customer_id
-    status = data.status || 'pending'
   }
 
   // 3. Vérifier les champs avant d'aller en base (sinon Postgres refuse → 500)
   if (!Number.isInteger(customerId) || customerId < 1) {
     return sendJson(res, 400, { error: 'customer_id requis' })
   }
-  if (!STATUSES.includes(status)) {
-    return sendJson(res, 400, { error: `status invalide (valeurs : ${STATUSES.join(', ')})` })
-  }
 
-  // 4. Appeler le service : il lit les prix dans le catalogue (le client n'envoie que les produits)
-  // body attendu : { items: [{ productId, quantity }] } — un total_cents envoyé est ignoré
+  // 4. Appeler le service : prix lus dans le catalogue, puis la Saga (réserver → payer → confirmer ou rendre le stock).
+  // body attendu : { items: [{ productId, quantity }] }. Un total_cents ou un status envoyé est ignoré : c'est la Saga qui décide.
   try {
-    const order = await service.createWithItems(customerId, status, data.items)
-    // 5. Renvoyer avec statut 201 (created)
+    const order = await service.createWithItems(customerId, data.items)
+    // 5. 201 : la commande existe, même si son paiement est refusé (status payment_failed, stock rendu)
     sendJson(res, 201, { data: order })
   } catch (err) {
     if (err.code === 'INVALID_ORDER') return sendJson(res, 400, { error: err.message })   // la faute de la requête
     if (err.code === '23503') return sendJson(res, 400, { error: 'Client inconnu' })       // customer_id qui n'existe pas (clé étrangère)
+    if (err.code === 'OUT_OF_STOCK') return sendJson(res, 409, { error: err.message })     // pas assez de stock
+    // Un service dont on dépend ne répond pas : notre faute, pas la sienne
     if (err.message === 'Catalog unavailable') {
-      return sendJson(res, 503, { error: 'Catalogue indisponible, réessayez dans un instant' }) // notre faute, pas la sienne
+      return sendJson(res, 503, { error: 'Catalogue indisponible, réessayez dans un instant' })
+    }
+    if (err.code === 'SERVICE_UNAVAILABLE' || err.message === 'Auth unavailable') {
+      return sendJson(res, 503, { error: 'Service momentanément indisponible, réessayez dans un instant' })
     }
     throw err // autre erreur → 500 dans server.js
   }

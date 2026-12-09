@@ -1,11 +1,25 @@
 const repo = require('../repositories/order-repository')
 const catalog = require('../clients/catalog-client')
+const inventory = require('../clients/inventory-client')
+const payment = require('../clients/payment-client')
 
 // Erreur « c'est la faute de la requête » : le controller la transforme en 400
 function invalid(message) {
     const err = new Error(message)
     err.code = 'INVALID_ORDER'
     return err
+}
+
+// Pas assez de stock : le controller répond 409
+function outOfStock(message) {
+    const err = new Error(message)
+    err.code = 'OUT_OF_STOCK'
+    return err
+}
+
+// Une ligne JSON par étape de la Saga : on suit une commande dans les logs (docker compose logs orders)
+function logSaga(orderId, step, detail = {}) {
+    console.log(JSON.stringify({ time: new Date().toISOString(), saga: 'order', orderId, step, ...detail }))
 }
 
 async function getAll() {
@@ -37,7 +51,9 @@ async function create(customerId, status, totalCents) {
 
 // Commande avec des produits. items : [{ productId, quantity }] envoyés par le client.
 // Le PRIX ne vient jamais du client : il est lu dans le catalogue, et le total est calculé ici.
-async function createWithItems(customerId, status, items) {
+// Puis la Saga : réserver le stock → payer → confirmer, ou rendre le stock si le paiement est refusé.
+// Le statut final est décidé par la Saga (paid, payment_failed ou cancelled), jamais par l'appelant.
+async function createWithItems(customerId, items) {
     if (!Array.isArray(items) || items.length === 0) throw invalid('La commande doit contenir au moins un produit')
 
     // Un même produit envoyé 2 fois → une seule ligne (quantités additionnées)
@@ -62,7 +78,59 @@ async function createWithItems(customerId, status, items) {
     })
     const totalCents = lines.reduce((sum, line) => sum + line.quantity * line.unitPriceCents, 0)
 
-    return repo.createOrderWithItems(customerId, status, totalCents, lines)
+    // Saga 1. Un entrepôt par ligne, AVANT de créer la commande : inutile d'enregistrer une commande impossible
+    const warehouseIds = await Promise.all(lines.map((line) => inventory.findWarehouse(line.productId, line.quantity)))
+    const toReserve = lines.map((line, i) => {
+        if (!warehouseIds[i]) throw outOfStock(`Stock insuffisant pour le produit ${line.productId}`)
+        return { productId: line.productId, warehouseId: warehouseIds[i], quantity: line.quantity }
+    })
+
+    // Saga 2. La commande et ses lignes (une transaction), en pending tant que rien n'est payé
+    const order = await repo.createOrderWithItems(customerId, 'pending', totalCents, lines)
+    const setStatus = async (status) => {
+        logSaga(order.id, status)
+        return { ...(await repo.updateOrderStatus(order.id, status)), items: order.items }
+    }
+    logSaga(order.id, 'created', { totalCents })
+
+    // Saga 3. Réserver le stock (toutes les lignes ou aucune)
+    let reservation
+    try {
+        reservation = await inventory.reserve(order.id, toReserve)
+    } catch (err) {
+        // shortcut: si inventory a réservé mais que la réponse s'est perdue, ce stock reste bloqué ; le retry (même clé) de l'étape 5 le retrouvera
+        await setStatus('cancelled')
+        throw err
+    }
+    if (!reservation) {
+        // Quelqu'un a pris le stock entre l'étape 1 et maintenant
+        await setStatus('cancelled')
+        throw outOfStock('Stock insuffisant, la commande est annulée')
+    }
+    logSaga(order.id, 'reserved', { reservationId: reservation.reservationId })
+
+    // Saga 4. Payer
+    let paid
+    try {
+        paid = await payment.pay(order.id, totalCents)
+    } catch (err) {
+        // On ne sait pas si le client a été débité : on ne rend PAS le stock (il a peut-être payé).
+        // shortcut: la commande reste pending avec son stock réservé ; le retry de l'étape 5 (même clé) tranchera
+        logSaga(order.id, 'payment_unknown', { error: err.message })
+        throw err
+    }
+
+    if (paid) {
+        // Le stock est déjà retiré : confirm ne fait que marquer la réservation comme définitive
+        await inventory.confirm(reservation.reservationId)
+            .catch((err) => logSaga(order.id, 'confirm_failed', { error: err.message }))
+        return setStatus('paid')
+    }
+
+    // Compensation : paiement refusé → on rend le stock
+    await inventory.release(reservation.reservationId)
+        .catch((err) => logSaga(order.id, 'release_failed', { error: err.message })) // stock bloqué : à rendre à la main
+    return setStatus('payment_failed')
 }
 
 async function updateStatus(id, status ) {
