@@ -98,7 +98,7 @@ async function createWithItems(customerId, items) {
     try {
         reservation = await inventory.reserve(order.id, toReserve)
     } catch (err) {
-        // shortcut: si inventory a réservé mais que la réponse s'est perdue, ce stock reste bloqué ; le retry (même clé) de l'étape 5 le retrouvera
+        // shortcut: si inventory a réservé mais que toutes les réponses se sont perdues (même après les retries), ce stock reste bloqué ; rare, à rendre à la main
         await setStatus('cancelled')
         throw err
     }
@@ -114,8 +114,16 @@ async function createWithItems(customerId, items) {
     try {
         paid = await payment.pay(order.id, totalCents)
     } catch (err) {
-        // On ne sait pas si le client a été débité : on ne rend PAS le stock (il a peut-être payé).
-        // shortcut: la commande reste pending avec son stock réservé ; le retry de l'étape 5 (même clé) tranchera
+        if (err.notSent) {
+            // payment n'a JAMAIS reçu la demande (circuit ouvert, connexion refusée) : le client n'a pas payé,
+            // on peut rendre le stock et annuler sans risque (compensation)
+            await inventory.release(reservation.reservationId)
+                .catch((e) => logSaga(order.id, 'release_failed', { error: e.message }))
+            await setStatus('cancelled')
+            throw err
+        }
+        // Délai dépassé ou 5xx, même après les retries : le client a peut-être été débité, on ne rend PAS le stock.
+        // shortcut: la commande reste pending avec son stock réservé, à vérifier à la main (GET payment) ; plus tard : un job de réconciliation
         logSaga(order.id, 'payment_unknown', { error: err.message })
         throw err
     }

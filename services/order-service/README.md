@@ -208,8 +208,64 @@ docker compose logs orders --since 5m | Select-String '"saga"'
 | B. 529 € | `201`, `payment_failed` | inchangé (réservé puis rendu) |
 | C. 20 × un produit en stock 15 | `409 Stock insuffisant pour le produit 4` | inchangé |
 
+## Résilience : timeout, retry, circuit breaker
+
+Tous les appels vers inventory et payment passent par
+[`src/clients/service-call.js`](src/clients/service-call.js) :
+
+| Mécanisme | Réglage | Pourquoi |
+|---|---|---|
+| Timeout | 3 s par appel | on n'attend pas sans fin un service lent |
+| Retry | 3 essais, attente 200 ms puis 400 ms | une panne courte ne fait pas échouer la commande ; sans danger grâce aux `Idempotency-Key` |
+| Circuit breaker | s'ouvre après 5 appels ratés, 30 s ouvert, puis 1 appel test | un service mort ne fait plus attendre personne (réponse 503 en quelques ms) et peut redémarrer tranquille |
+| Bulkhead | un disjoncteur par service | la panne de payment ne coupe pas inventory, et la lecture des commandes continue |
+
+Un 400 ou un 409 est une vraie réponse : il n'est jamais réessayé et ne compte
+pas comme une panne.
+
+Quand le paiement échoue, la Saga distingue deux cas :
+
+- **la demande n'est jamais partie** (circuit ouvert, adresse introuvable,
+  connexion refusée) : le client n'a pas payé, le stock est rendu et la
+  commande passe en `cancelled` ;
+- **la demande est peut-être arrivée** (délai dépassé, erreur 5xx) : le client a
+  peut-être été débité, le stock reste réservé et la commande reste en
+  `pending` (à vérifier à la main).
+
+### Démo : le circuit qui s'ouvre
+
+Avec les fonctions de la démo Saga ci-dessus :
+
+```powershell
+docker compose stop payment
+1..7 | ForEach-Object {
+  $t = Measure-Command { try { New-Order 8 1 } catch { } }
+  "commande $_ : $([int]$t.TotalMilliseconds) ms"
+}
+Get-Stock 8      # inchangé : chaque commande ratée a rendu son stock
+docker compose logs orders --since 5m | Select-String '"circuit"'
+
+docker compose start payment
+Start-Sleep 31   # le circuit reste ouvert 30 s
+(New-Order 8 1).data.status   # paid
+docker compose logs orders --since 1m | Select-String '"circuit"'
+```
+
+Résultat obtenu : les 5 premières commandes répondent `503` en 5 à 9 s (3
+essais chacune), puis le circuit s'ouvre et les suivantes répondent `503` en
+**~20 ms**. Après le redémarrage de payment et 30 s d'attente : `half_open`,
+puis `closed`, et la commande est `paid`.
+
+```json
+{"circuit":"payment","state":"open","failures":5}
+{"circuit":"payment","state":"half_open","failures":5}
+{"circuit":"payment","state":"closed","failures":0}
+```
+
+Tests automatiques (sans Docker) : `npm test` dans `services/order-service`.
+
 ## Reste à faire
 
-- Retry et circuit breaker sur les appels à inventory et payment (une réponse
-  perdue laisse aujourd'hui la commande en `pending` avec son stock réservé).
-- Tests automatisés.
+- Un job de réconciliation pour les commandes restées en `pending` après un
+  paiement sans réponse.
+- Tests automatisés de la Saga complète.
