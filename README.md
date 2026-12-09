@@ -246,5 +246,5 @@ scripts/          requêtes de démonstration (EXPLAIN)
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | traces OpenTelemetry, alerte Grafana |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
 
-| Transverse | secrets dans `.env` | tests automatisés et intégration continue |
+| Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request | tests de la Saga de bout en bout |
 | Bonus | double authentification (TOTP) | prédiction |

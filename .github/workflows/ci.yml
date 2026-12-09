@@ -1,0 +1,94 @@
+# Intégration continue (Word : « des tests qui se lancent tout seuls à chaque commit »).
+# Lancée à chaque push sur main et sur chaque pull request. Tout tourne sans Docker ni base de données :
+# les tests simulent le réseau et les bases.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Tests unitaires et d'API de chaque service Node (node --test)
+  node-tests:
+    name: Tests ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # un service en échec n'empêche pas de voir le résultat des autres
+      matrix:
+        package:
+          - services/catalog
+          - services/inventory
+          - services/order-service
+          - services/payment
+          - data/raw-ingestion
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # même version que les Dockerfile (node:22-alpine)
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # Front : lint + build (le build échoue si un import est cassé)
+  frontend:
+    name: Front (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  # Jobs Spark (Data Lake batch et streaming) : pytest avec un Spark local
+  spark-tests:
+    name: Tests Spark ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [batch, streaming]
+    defaults:
+      run:
+        working-directory: data-engineering/spark/${{ matrix.job }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11" # même version que les Dockerfile Spark
+          cache: pip
+          cache-dependency-path: data-engineering/spark/${{ matrix.job }}/requirements.txt
+      - uses: actions/setup-java@v4 # Spark tourne sur la JVM
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
+
+  # Contrats d'API (contract-first) et docker-compose valides
+  contracts:
+    name: Contrats OpenAPI + compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint des contrats OpenAPI
+        run: npx -y @redocly/cli@1.25.0 lint services/*/openapi.yaml
+      - name: compose.yaml valide
+        # .env.example ne contient que des valeurs bidon : suffisant pour vérifier la syntaxe et les variables
+        run: docker compose --env-file .env.example config --quiet
