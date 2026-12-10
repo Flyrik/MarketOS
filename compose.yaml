@@ -1,4 +1,12 @@
 
+# Config OpenTelemetry commune aux services Node (réutilisée avec <<: *otel-env)
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  OTEL_TRACES_EXPORTER: otlp
+  OTEL_METRICS_EXPORTER: none # les métriques restent sur Prometheus
+  OTEL_LOGS_EXPORTER: none
+  # shortcut: le /healthz de Docker est tracé aussi (1 trace « GET » toutes les 10 s), filtrer avec un fichier tracing.js si ça gêne
+
 services: #nos services (conteneurs) à lancer
 
   postgres:
@@ -133,6 +141,9 @@ services: #nos services (conteneurs) à lancer
       MONGO_USERNAME: catalog_svc
       MONGO_PASSWORD: ${CATALOG_MONGO_PASSWORD:?Define CATALOG_MONGO_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # le catalog vérifie lui-même le jeton des mutations
+      <<: *otel-env
+      OTEL_SERVICE_NAME: catalog
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,graphql,mongodb # requêtes reçues, GraphQL, MongoDB
       # PORT: 4000
     # ports:
     #   - "127.0.0.1:4000:4000"
@@ -173,6 +184,9 @@ services: #nos services (conteneurs) à lancer
       DB_USER: inventory_svc
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # inventory vérifie le rôle de chaque appel
+      <<: *otel-env
+      OTEL_SERVICE_NAME: inventory
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,pg # requêtes reçues, Postgres
       # PORT: 4001
     # ports:
     #   - "127.0.0.1:4001:4001"
@@ -204,6 +218,9 @@ services: #nos services (conteneurs) à lancer
       DB_USER: payments_svc
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Define PAYMENTS_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env} # seul un jeton service_account peut payer
+      <<: *otel-env
+      OTEL_SERVICE_NAME: payment
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,pg # requêtes reçues, Postgres
       # PORT: 4004
     # ports:
     #   - "127.0.0.1:4004:4004"
@@ -238,13 +255,9 @@ services: #nos services (conteneurs) à lancer
       SVC_EMAIL: svc-orders@marketchicken.com
       SVC_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env}
       # Traces OpenTelemetry → Jaeger (le SDK lit ces variables tout seul)
+      <<: *otel-env
       OTEL_SERVICE_NAME: orders
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
-      OTEL_TRACES_EXPORTER: otlp
-      OTEL_METRICS_EXPORTER: none # les métriques restent sur Prometheus
-      OTEL_LOGS_EXPORTER: none
       OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici,pg # requêtes reçues, fetch sortants, Postgres
-      # shortcut: le /healthz de Docker est tracé aussi (1 trace « GET » toutes les 10 s), filtrer avec un fichier tracing.js si ça gêne
       # PORT: 4002
     # ports:
     #   - "127.0.0.1:4002:4002"
@@ -275,6 +288,9 @@ services: #nos services (conteneurs) à lancer
       DB_USER: auth_svc
       DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET in .env}
+      <<: *otel-env
+      OTEL_SERVICE_NAME: auth
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,pg # requêtes reçues, Postgres
       # PORT: 4003
     # ports:
     #   - "127.0.0.1:4003:4003"

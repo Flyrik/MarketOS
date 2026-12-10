@@ -8,6 +8,8 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "graphql": "^16.11.0",
     "graphql-yoga": "^5.16.2",
     "jsonwebtoken": "^9.0.3",

@@ -10,6 +10,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
     "otplib": "^13.6.0",
