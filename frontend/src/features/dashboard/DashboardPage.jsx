@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, Boxes, Euro, Package, RefreshCw, ShoppingCart, TriangleAlert, Warehouse } from 'lucide-react'
-import { useAllProducts, useInventoryOverview, useOrders, usePermission, useServiceHealth } from '../../lib/queries.js'
+import { ArrowRight, BarChart3, Boxes, Euro, Package, PackageX, RefreshCw, ShoppingBasket, ShoppingCart, TriangleAlert, Warehouse } from 'lucide-react'
+import { useAllProducts, useDashboardSummary, useInventoryOverview, useOrders, usePermission, useServiceHealth } from '../../lib/queries.js'
 import { useSession } from '../../lib/auth/session.js'
 import { formatCents, formatNumber, formatPercent, formatRelative } from '../../lib/format.js'
 import { getStockLevel, isAlert } from '../../lib/stock.js'
@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/Feedba
 import { Table } from '../../components/ui/Table.jsx'
 import table from '../../components/ui/Table.module.css'
 import { CategoryValueChart } from './CategoryValueChart.jsx'
+import { HourlyOrdersChart } from './HourlyOrdersChart.jsx'
 import { StockLevelBadge, WarehouseUtilization } from '../inventory/StockWidgets.jsx'
 import { OrderStatusBadge } from '../orders/OrderStatusBadge.jsx'
 import layout from '../layout.module.css'
@@ -41,8 +42,14 @@ function useStockMetrics(inventory, products) {
     }
     const categories = [...byCategory.values()].map(({ products: ids, ...rest }) => ({ ...rest, references: ids.size })).sort((a, b) => b.valueCents - a.valueCents)
 
+    // Taux de rupture : lignes produit × entrepôt à 0 (le stock vient du service Stock, pas des Commandes)
+    const outCount = lines.filter((line) => getStockLevel(line.availableQuantity).id === 'out').length
+
     return {
       units,
+      lineCount: lines.length,
+      outCount,
+      outRate: lines.length ? outCount / lines.length : 0,
       utilization: capacity ? units / capacity : 0,
       valueCents: lines.reduce((sum, line) => sum + (line.valueCents ?? 0), 0),
       alerts,
@@ -153,6 +160,8 @@ export function DashboardPage() {
   const products = useAllProducts()
   const inventory = useInventoryOverview()
   const orders = useOrders()
+  const summary = useDashboardSummary()
+  const canDashboard = usePermission('dashboard.read')
   const canStock = inventory.allowed
   const canOrders = usePermission('orders.read')
   const canStatus = usePermission('platform.status')
@@ -160,41 +169,53 @@ export function DashboardPage() {
   const isCustomer = claims?.roles?.includes('customer')
 
   const activeCount = (products.data ?? []).filter((product) => product.status === 'active').length
-  const archivedCount = (products.data ?? []).length - activeCount
   const pendingOrders = (orders.data ?? []).filter((order) => order.status === 'pending').length
   const loading = products.isPending || inventory.isPending
-  const refresh = () => Promise.all([products.refetch(), canStock && inventory.refetch(), canOrders && orders.refetch()])
+  const refresh = () => Promise.all([products.refetch(), canStock && inventory.refetch(), canOrders && orders.refetch(), canDashboard && summary.refetch()])
 
-  const tiles = [
+  // Rôles internes : les « chiffres du jour » demandés par le cahier des charges (API /v1/dashboard/summary + stock)
+  // valeurs à 0 pendant le chargement (les cartes affichent alors un squelette)
+  const day = summary.data ?? { ordersCount: 0, paidCount: 0, paymentFailures: 0, revenueCents: 0, averageBasketCents: 0, byHour: [] }
+  const dayError = Boolean(summary.error)
+  const dayTiles = [
     <StatTile
-      key="products"
-      label={isCustomer ? 'Produits disponibles' : 'Produits actifs'}
-      icon={Package}
-      loading={products.isPending}
-      value={products.error ? '—' : formatNumber(activeCount)}
-      context={products.error ? 'Catalogue indisponible' : isCustomer ? 'Au catalogue aujourd’hui' : `${formatNumber(archivedCount)} archivé${archivedCount > 1 ? 's' : ''}`}
-      tone={products.error ? 'danger' : 'neutral'}
+      key="day-orders"
+      label="Commandes du jour"
+      icon={ShoppingCart}
+      loading={summary.isPending}
+      value={dayError ? '—' : formatNumber(day.ordersCount)}
+      context={dayError ? 'Service indisponible' : `${formatNumber(day.paymentFailures)} paiement${day.paymentFailures > 1 ? 's' : ''} refusé${day.paymentFailures > 1 ? 's' : ''}`}
+      tone={dayError ? 'danger' : day.paymentFailures ? 'warning' : 'neutral'}
+    />,
+    <StatTile
+      key="day-revenue"
+      label="Chiffre d’affaires du jour"
+      icon={Euro}
+      loading={summary.isPending}
+      value={dayError ? '—' : formatCents(day.revenueCents)}
+      context={dayError ? 'Service indisponible' : `${formatNumber(day.paidCount)} commande${day.paidCount > 1 ? 's' : ''} encaissée${day.paidCount > 1 ? 's' : ''}`}
+      tone={dayError ? 'danger' : 'neutral'}
+    />,
+    <StatTile
+      key="day-basket"
+      label="Panier moyen"
+      icon={ShoppingBasket}
+      loading={summary.isPending}
+      value={dayError ? '—' : formatCents(day.averageBasketCents)}
+      context={dayError ? 'Service indisponible' : 'Sur les commandes encaissées'}
+      tone={dayError ? 'danger' : 'neutral'}
     />,
   ]
   if (canStock) {
-    tiles.push(
+    dayTiles.push(
       <StatTile
-        key="value"
-        label="Valeur du stock"
-        icon={Euro}
-        loading={loading}
-        value={inventory.error || products.error ? '—' : formatCents(stock.valueCents)}
-        context={inventory.error || products.error ? 'Données incomplètes' : 'Au prix catalogue actuel'}
-        tone={inventory.error || products.error ? 'danger' : 'neutral'}
-      />,
-      <StatTile
-        key="units"
-        label="Unités disponibles"
-        icon={Boxes}
+        key="stockout"
+        label="Taux de rupture"
+        icon={PackageX}
         loading={inventory.isPending}
-        value={inventory.error ? '—' : formatNumber(stock.units)}
-        context={inventory.error ? 'Stock indisponible' : `${formatPercent(stock.utilization)} de la capacité réseau`}
-        tone={inventory.error ? 'danger' : 'neutral'}
+        value={inventory.error ? '—' : formatPercent(stock.outRate)}
+        context={inventory.error ? 'Stock indisponible' : `${formatNumber(stock.outCount)} ligne${stock.outCount > 1 ? 's' : ''} à 0 sur ${formatNumber(stock.lineCount)}`}
+        tone={inventory.error ? 'danger' : stock.outCount ? 'danger' : 'neutral'}
       />,
       <StatTile
         key="alerts"
@@ -207,11 +228,24 @@ export function DashboardPage() {
       />,
     )
   }
+
+  // Client : ses produits et ses commandes
+  const customerTiles = [
+    <StatTile
+      key="products"
+      label="Produits disponibles"
+      icon={Package}
+      loading={products.isPending}
+      value={products.error ? '—' : formatNumber(activeCount)}
+      context={products.error ? 'Catalogue indisponible' : 'Au catalogue aujourd’hui'}
+      tone={products.error ? 'danger' : 'neutral'}
+    />,
+  ]
   if (canOrders) {
-    tiles.push(
+    customerTiles.push(
       <StatTile
         key="orders"
-        label={isCustomer ? 'Mes commandes' : 'Commandes'}
+        label="Mes commandes"
         icon={ShoppingCart}
         loading={orders.isPending}
         value={orders.error ? '—' : formatNumber(orders.data?.length ?? 0)}
@@ -220,6 +254,7 @@ export function DashboardPage() {
       />,
     )
   }
+  const tiles = canDashboard ? dayTiles : customerTiles
 
   return (
     <>
@@ -228,7 +263,7 @@ export function DashboardPage() {
         title="Vue d’ensemble"
         description={
           canStock
-            ? 'Disponibilité, valeur du stock, commandes et santé de la plateforme, consolidées depuis les services.'
+            ? 'Ventes du jour, disponibilité du stock et santé de la plateforme, consolidées depuis les services.'
             : 'Votre activité sur MarketOS.'
         }
         actions={
@@ -244,6 +279,23 @@ export function DashboardPage() {
             {tiles}
           </div>
         </Card>
+
+        {canDashboard && (
+          <Card>
+            <CardHeader title="Commandes heure par heure" description="Aujourd’hui, heure de Paris · actualisé toutes les 30 s" />
+            <CardBody>
+              {summary.error ? (
+                <ErrorState compact error={summary.error} onRetry={summary.refetch} />
+              ) : summary.isPending ? (
+                <SkeletonRows rows={3} columns={1} />
+              ) : day.ordersCount ? (
+                <HourlyOrdersChart rows={day.byHour} />
+              ) : (
+                <EmptyState compact icon={BarChart3} title="Aucune commande aujourd’hui" description="Le graphique se remplit dès la première commande." />
+              )}
+            </CardBody>
+          </Card>
+        )}
 
         {canStock && (
           <div className={layout.split}>

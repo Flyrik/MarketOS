@@ -45,6 +45,12 @@ export async function updateOrderStatus(orderId, status) {
   return toOrder(data)
 }
 
+/** Chiffres du jour (Vue d'ensemble) : commandes, CA, panier moyen, commandes par heure. */
+export async function getDashboardSummary({ signal } = {}) {
+  const { data } = await request(`${BASE}/dashboard/summary`, { signal, service: SERVICE })
+  return data
+}
+
 /** Fiche client du compte connecté (rôle customer), obligatoire avant de commander. */
 export async function createCustomerProfile({ name, email }) {
   const { data } = await request(`${BASE}/customers/me`, {

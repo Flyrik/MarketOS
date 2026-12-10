@@ -17,6 +17,7 @@ export const queryKeys = {
   stock: ['inventory', 'stock'],
   inventoryRoot: ['inventory'],
   orders: ['orders', 'list'],
+  dashboard: ['orders', 'dashboard'], // sous ordersRoot : une nouvelle commande le rafraîchit
   ordersRoot: ['orders'],
   health: (serviceId) => ['health', serviceId],
 }
@@ -97,6 +98,17 @@ export function useOrders() {
     queryKey: queryKeys.orders,
     queryFn: ({ signal }) => ordersApi.listOrders({ signal }),
     enabled: allowed,
+  })
+}
+
+/** Chiffres du jour, recalculés par le service Commandes toutes les 30 s. */
+export function useDashboardSummary() {
+  const allowed = usePermission('dashboard.read')
+  return useQuery({
+    queryKey: queryKeys.dashboard,
+    queryFn: ({ signal }) => ordersApi.getDashboardSummary({ signal }),
+    enabled: allowed,
+    refetchInterval: 30_000,
   })
 }
 

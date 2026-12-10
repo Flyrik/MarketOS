@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   'orders.create': ['admin', 'customer'],
   'orders.updateStatus': ['admin', 'logistics'],
   'customer.profile': ['customer'],
+  'dashboard.read': ['admin', 'catalog_manager', 'analyst', 'logistics'],
   'platform.status': ['admin', 'catalog_manager', 'analyst', 'logistics'],
 }
 
