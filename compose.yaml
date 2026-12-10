@@ -257,7 +257,7 @@ services: #nos services (conteneurs) à lancer
       # Traces OpenTelemetry → Jaeger (le SDK lit ces variables tout seul)
       <<: *otel-env
       OTEL_SERVICE_NAME: orders
-      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici,pg # requêtes reçues, fetch sortants, Postgres
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici,pg,dns # requêtes reçues, fetch sortants, Postgres, DNS (montre un service introuvable)
       # PORT: 4002
     # ports:
     #   - "127.0.0.1:4002:4002"

@@ -54,6 +54,7 @@ export const LIVE_SERVICES = [
 export const PLATFORM_TOOLS = [
   { id: 'grafana', name: 'Grafana', detail: 'Tableaux de bord de supervision', url: 'http://localhost:3000' },
   { id: 'prometheus', name: 'Prometheus', detail: 'Métriques de Kong et des services', url: 'http://localhost:9090' },
+  { id: 'jaeger', name: 'Jaeger', detail: 'Traces OpenTelemetry : parcours d\'une requête entre les services', url: 'http://localhost:16686' },
   { id: 'kafka-connect', name: 'Kafka Connect', detail: 'CDC Debezium : inventory.stock → Kafka', url: 'http://localhost:8083/connectors' },
 ]
 

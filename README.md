@@ -167,10 +167,41 @@ Plus de détails : [aide/architecture.md](aide/architecture.md).
 | http://localhost:8100/metrics | Métriques Prometheus de Kong |
 | http://localhost:9090 | Prometheus (collecte des métriques) |
 | http://localhost:3000 | Grafana : dashboard « Market : plateforme » (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD`) |
+| http://localhost:16686 | Jaeger : traces OpenTelemetry (parcours d'une requête à travers les services) |
 | http://localhost:8083/connectors/inventory-stock/status | État du connecteur Debezium (Kafka Connect) |
 | localhost:9094 | Kafka, depuis ta machine (les conteneurs utilisent `kafka:9092`) |
 | http://localhost:9101 | Console du stockage objet (RustFS) |
 | localhost:5432 / localhost:27017 | PostgreSQL / MongoDB (accès local uniquement) |
+
+### Traces (OpenTelemetry)
+
+Les 5 services Node (orders, inventory, payment, catalog, auth) envoient leurs traces à **Jaeger**
+au format standard OTLP (`http://jaeger:4318`, réseau Docker). Aucun code métier n'est modifié :
+l'auto-instrumentation est chargée au démarrage (`CMD` des Dockerfiles) et configurée par les
+variables `OTEL_*` de `compose.yaml` (bloc commun `x-otel-env`). Elle trace les requêtes reçues, les
+appels entre services (`fetch`), les requêtes PostgreSQL et MongoDB, et GraphQL. L'en-tête
+`traceparent` relie les services : **une commande = une seule trace** (orders → catalog → inventory → payment).
+
+Métriques (Prometheus/Grafana) = *est-ce que ça va, combien ?* ; traces (Jaeger) = *où ça coince, pour cette requête ?*
+
+**Voir une commande** : passer une commande, puis http://localhost:16686 → Service `orders` →
+Operation `POST` → *Find Traces*.
+
+**Démo de panne** (retrouver l'origine d'un problème) :
+
+```bash
+docker compose stop payment
+# passer une commande (front ou API) → 503 après ~5 s
+docker compose start payment
+```
+
+Dans Jaeger (Service `orders`, Tags `error=true`) : la trace est rouge, les `dns.lookup` de `payment`
+échouent (service introuvable, 3 tentatives), puis on voit la compensation de la Saga
+(`POST …/reservations/{id}/release` dans inventory, stock rendu) et la commande passée en `cancelled`.
+
+Limites : traces gardées en mémoire par Jaeger (perdues au redémarrage) ; le `/healthz` appelé par
+Docker apparaît aussi (petites traces `GET`, filtrer sur `POST`) ; Kong n'est pas instrumenté, la
+trace commence dans le service.
 
 ## Authentification et rôles
 
@@ -271,7 +302,7 @@ scripts/          sauvegarde / test de restauration, requêtes de démonstration
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
-| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | traces OpenTelemetry, alerte Grafana |
+| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | alerte Grafana |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request | tests de la Saga de bout en bout |
 | Bonus | double authentification (TOTP) | prédiction |
