@@ -136,4 +136,9 @@ async function createProfile(req, res, user) {
     throw err // autre erreur → le catch de server.js répond 500
   }
 }
-module.exports = { getAllOrders, getOrderById, createOrder , updateOrder, createProfile }
+// GET /v1/dashboard/summary : chiffres du jour pour la Vue d'ensemble
+async function getDashboardSummary(req, res) {
+  sendJson(res, 200, { data: await service.getDashboardSummary() })
+}
+
+module.exports = { getDashboardSummary, getAllOrders, getOrderById, createOrder , updateOrder, createProfile }

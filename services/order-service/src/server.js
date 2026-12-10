@@ -23,6 +23,14 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { status: 'ok' })
     }
 
+    // GET /v1/dashboard/summary → chiffres du jour (Vue d'ensemble). Pas le client : ce sont les ventes de tout le site
+    if (req.method === 'GET' && url.pathname === '/v1/dashboard/summary') {
+      const user = role.requireRole(req, res, ['admin', 'catalog_manager', 'analyst', 'logistics'])
+      if (!user) return
+
+      return await controller.getDashboardSummary(req, res)
+    }
+
     // GET /v1/orders → toutes les commandes
     if (req.method === 'GET' && url.pathname === '/v1/orders') {
       const user = role.requireRole(req, res, ["admin", "analyst","logistics","customer","service_account"])

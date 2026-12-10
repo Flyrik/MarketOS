@@ -102,4 +102,26 @@ async function updateOrderStatus(id, status) {
 
 
 
-module.exports = { getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}
+// Vue d'ensemble : chiffres des commandes d'aujourd'hui (journée à l'heure de Paris).
+// Le filtre sur created_at ne lit que la partition du mois en cours (08-orders-partition.sql).
+const TODAY = `created_at >= date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1`
+const PAID = `status IN ('paid', 'preparing', 'shipped', 'delivered')` // encaissées = chiffre d'affaires
+
+async function getDaySummary(timeZone) {
+  const totals = await pool.query(
+    `SELECT count(*)::int AS orders,
+            count(*) FILTER (WHERE ${PAID})::int AS paid,
+            count(*) FILTER (WHERE status = 'payment_failed')::int AS payment_failures,
+            coalesce(sum(total_cents) FILTER (WHERE ${PAID}), 0)::int AS revenue_cents
+     FROM orders.orders WHERE ${TODAY}`,
+    [timeZone]
+  )
+  const hours = await pool.query(
+    `SELECT extract(hour FROM created_at AT TIME ZONE $1)::int AS hour, count(*)::int AS orders
+     FROM orders.orders WHERE ${TODAY} GROUP BY 1`,
+    [timeZone]
+  )
+  return { totals: totals.rows[0], hours: hours.rows }
+}
+
+module.exports = { getDaySummary, getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}

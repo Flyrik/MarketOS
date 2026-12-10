@@ -148,4 +148,26 @@ async function getByIdForUser(id, userId) {
     return repo.getOrderByIdForUser(id, userId)
 }
 
-module.exports = { getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }
+// Vue d'ensemble : la « journée » est celle de Paris, pas celle du serveur (UTC)
+const TIME_ZONE = 'Europe/Paris'
+
+// Met en forme les chiffres du jour : 24 heures (0 si aucune commande), panier moyen sur les commandes payées
+function buildSummary(totals, hours) {
+    const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: 0 }))
+    for (const row of hours) byHour[row.hour].orders = row.orders
+    return {
+        ordersCount: totals.orders,
+        paidCount: totals.paid,
+        paymentFailures: totals.payment_failures,
+        revenueCents: totals.revenue_cents,
+        averageBasketCents: totals.paid ? Math.round(totals.revenue_cents / totals.paid) : 0,
+        byHour,
+    }
+}
+
+async function getDashboardSummary() {
+    const { totals, hours } = await repo.getDaySummary(TIME_ZONE)
+    return buildSummary(totals, hours)
+}
+
+module.exports = { buildSummary, getDashboardSummary, getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }

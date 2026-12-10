@@ -23,6 +23,32 @@ security:
 
 paths:
 
+  # ── /v1/dashboard/summary : chiffres du jour (Vue d'ensemble) ───────────────
+  /v1/dashboard/summary:
+
+    get:
+      summary: Chiffres du jour pour la Vue d'ensemble
+      description: >
+        Rôles : admin, catalog_manager, analyst, logistics (pas customer : ventes de tout le site).
+        « Aujourd'hui » = depuis minuit, heure de Paris. Chiffre d'affaires et panier moyen
+        ne comptent que les commandes encaissées (paid, preparing, shipped, delivered).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Chiffres du jour
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # ── /v1/orders : la liste des commandes ───────────────────────────────────
   /v1/orders:
 
@@ -317,6 +343,23 @@ components:
         name: { type: string, example: Toto }
         email: { type: string, format: email, example: toto@mail.fr }
         user_id: { type: integer, example: 5, description: "Id du compte dans auth (sub du JWT)" }
+
+    DashboardSummary:
+      type: object
+      properties:
+        ordersCount: { type: integer, example: 12, description: "Commandes créées aujourd'hui (tous statuts)" }
+        paidCount: { type: integer, example: 9 }
+        paymentFailures: { type: integer, example: 2 }
+        revenueCents: { type: integer, example: 118800, description: Chiffre d'affaires du jour (commandes encaissées) }
+        averageBasketCents: { type: integer, example: 13200, description: Chiffre d'affaires / commandes encaissées }
+        byHour:
+          type: array
+          description: 24 entrées, une par heure (0 à 23), heure de Paris
+          items:
+            type: object
+            properties:
+              hour: { type: integer, minimum: 0, maximum: 23, example: 14 }
+              orders: { type: integer, example: 3 }
 
     Error:
       type: object
