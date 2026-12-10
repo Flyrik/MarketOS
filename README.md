@@ -91,6 +91,13 @@ docker compose up -d
 ⚠️ `down -v` **efface toutes les données locales** (elles sont recréées par
 les scripts).
 
+Pour garder ses données, on peut plutôt appliquer seulement le nouveau script
+(exemple : le partitionnement des commandes) :
+
+```bash
+docker exec -i market-postgres psql -U market -d market -v ON_ERROR_STOP=1 < database/postgres/08-orders-partition.sql
+```
+
 ### Sauvegarde et restauration
 
 ```bash
@@ -262,7 +269,7 @@ scripts/          sauvegarde / test de restauration, requêtes de démonstration
 
 | Volet | Fait | Reste à faire |
 |---|---|---|
-| 1. Stockage | schémas et rôles par service, contraintes, index, ADR, sauvegarde + restauration testée (`scripts/`) | partitionnement |
+| 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | traces OpenTelemetry, alerte Grafana |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |

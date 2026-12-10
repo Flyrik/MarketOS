@@ -1,5 +1,6 @@
 // Importe le module HTTP natif de Node.js — c'est lui qui crée le serveur
 const http = require('http')
+const pool = require('./config/db')
 
 
 const controller = require('./controllers/order-controller')
@@ -16,6 +17,12 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   
   try {
+    // GET /healthz → santé du service pour Docker (le service tourne ET Postgres répond), non exposé par Kong
+    if (req.method === 'GET' && url.pathname === '/healthz') {
+      await pool.query('SELECT 1') // si la base ne répond pas → catch → 500 → conteneur unhealthy
+      return sendJson(res, 200, { status: 'ok' })
+    }
+
     // GET /v1/orders → toutes les commandes
     if (req.method === 'GET' && url.pathname === '/v1/orders') {
       const user = role.requireRole(req, res, ["admin", "analyst","logistics","customer","service_account"])

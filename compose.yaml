@@ -243,6 +243,17 @@ services: #nos services (conteneurs) à lancer
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4002/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   auth:
     build:
@@ -262,6 +273,17 @@ services: #nos services (conteneurs) à lancer
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4003/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   kong:
     image: kong:3.9.1
@@ -284,11 +306,15 @@ services: #nos services (conteneurs) à lancer
     ports:
       - "127.0.0.1:8000:8000"
       - "127.0.0.1:8100:8100"
-    depends_on:
-      - auth
-      - orders
-      - inventory
-      - catalog
+    depends_on: # Kong n'ouvre la porte que quand les services sont prêts (leur /healthz répond)
+      auth:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "kong", "health"]
       interval: 10s

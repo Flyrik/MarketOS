@@ -71,8 +71,11 @@ async function createOrderWithItems(customerId, status, totalCents, items) {
     order.items = []
     for (const item of items) {
       const line = await client.query(
-        `INSERT INTO orders.order_items (order_id, product_id, quantity, unit_price_cents)
-         VALUES ($1, $2, $3, $4) RETURNING product_id, quantity, unit_price_cents`,
+        // order_created_at : la clé étrangère pointe sur (id, created_at) car orders est partitionnée par date.
+        // Relu par Postgres : une Date JS perd les microsecondes et ne correspondrait plus.
+        `INSERT INTO orders.order_items (order_id, order_created_at, product_id, quantity, unit_price_cents)
+         VALUES ($1, (SELECT created_at FROM orders.orders WHERE id = $1), $2, $3, $4)
+         RETURNING product_id, quantity, unit_price_cents`,
         [order.id, item.productId, item.quantity, item.unitPriceCents]
       )
       order.items.push(line.rows[0])

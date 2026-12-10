@@ -32,6 +32,17 @@ ANALYZE orders.orders;
 EXPLAIN ANALYZE
 SELECT * FROM orders.orders WHERE created_at >= current_date;
 
+-- 4. Partitionnement (08-orders-partition.sql) : les commandes du mois dernier
+--    → Postgres ne lit QUE le morceau de ce mois-là ("Subplans Removed" = morceaux ignorés)
+\echo '===== PARTITIONNEMENT : un seul mois ====='
+EXPLAIN ANALYZE
+SELECT count(*) FROM orders.orders
+WHERE created_at >= date_trunc('month', current_date) - interval '1 month'
+  AND created_at <  date_trunc('month', current_date);
+
 ROLLBACK;
 
 
+
+-- Le ROLLBACK annule les lignes mais PAS le compteur des id (séquence) : on le recale
+SELECT setval('orders.orders_id_seq', (SELECT max(id) FROM orders.orders));

@@ -1,4 +1,5 @@
 const http = require('http')
+const pool = require('./config/db')
 
 const controller = require('./controllers/auth-controllers')
 const role = require('./security/require-role')
@@ -18,6 +19,12 @@ function sendJson(res, status, body) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
     try {
+    // GET /healthz → santé du service pour Docker (le service tourne ET Postgres répond), non exposé par Kong
+    if (req.method === 'GET' && url.pathname === '/healthz') {
+      await pool.query('SELECT 1') // si la base ne répond pas → catch → 500 → conteneur unhealthy
+      return sendJson(res, 200, { status: 'ok' })
+    }
+
   if (req.method === 'POST' && url.pathname === '/v1/auth/login') {
     return await controller.login(req, res)
     
