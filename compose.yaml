@@ -346,6 +346,16 @@ services: #nos services (conteneurs) à lancer
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+
+  # Traces OpenTelemetry : les services envoient leurs traces en OTLP (port 4318 sur le réseau Docker),
+  # on les regarde sur http://localhost:16686
+  jaeger:
+    # shortcut: traces gardées en mémoire (perdues au redémarrage), brancher un stockage (Elasticsearch, Cassandra…) en production
+    image: jaegertracing/jaeger:2.5.0
+    container_name: market-jaeger
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686"
   kafka:
     image: apache/kafka:3.9.0
     container_name: market-kafka
