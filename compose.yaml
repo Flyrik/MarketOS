@@ -237,6 +237,14 @@ services: #nos services (conteneurs) à lancer
       # compte technique pour appeler inventory et payment (clients/auth-client.js)
       SVC_EMAIL: svc-orders@marketchicken.com
       SVC_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env}
+      # Traces OpenTelemetry → Jaeger (le SDK lit ces variables tout seul)
+      OTEL_SERVICE_NAME: orders
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none # les métriques restent sur Prometheus
+      OTEL_LOGS_EXPORTER: none
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici,pg # requêtes reçues, fetch sortants, Postgres
+      # shortcut: le /healthz de Docker est tracé aussi (1 trace « GET » toutes les 10 s), filtrer avec un fichier tracing.js si ça gêne
       # PORT: 4002
     # ports:
     #   - "127.0.0.1:4002:4002"
