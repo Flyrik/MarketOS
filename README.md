@@ -91,6 +91,28 @@ docker compose up -d
 ⚠️ `down -v` **efface toutes les données locales** (elles sont recréées par
 les scripts).
 
+### Sauvegarde et restauration
+
+```bash
+bash scripts/backup.sh        # backups/postgres-<date>.dump + backups/mongo-<date>.archive
+bash scripts/restore-test.sh  # recharge la dernière sauvegarde dans une base à part et compare
+```
+
+- `backup.sh` : `pg_dump` (format custom, toute la base `market`, tous les schémas)
+  et `mongodump` (`market_catalog`) tournent **dans** les conteneurs ; aucun mot de
+  passe ne passe par la machine. `backups/` est ignoré par git.
+- `restore-test.sh` : restaure dans `market_restore_check` (Postgres) et dans une base
+  Mongo du même nom, compare le nombre de lignes de **chaque table et collection**
+  avec la prod, puis supprime la copie. Les vraies bases ne sont jamais touchées.
+  Si une commande a été passée entre-temps, l'écart est normal : relancer `backup.sh` juste avant.
+
+Restauration réelle (après une perte de données), à faire services arrêtés :
+
+```bash
+docker compose exec -T postgres pg_restore -U market -d market --clean --if-exists < backups/postgres-<date>.dump
+docker compose exec -T mongodb sh -c 'mongorestore -u market -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --drop' < backups/mongo-<date>.archive
+```
+
 ## Architecture
 
 ```
@@ -222,7 +244,7 @@ data-engineering/ Kafka, Spark (batch : zones du Data Lake ; streaming), qualit�
 frontend/         tableau de bord React
 docs/             matrice des droits (rbac.md) et ADR
 aide/             notes d'architecture
-scripts/          requêtes de démonstration (EXPLAIN)
+scripts/          sauvegarde / test de restauration, requêtes de démonstration (EXPLAIN)
 ```
 
 ## Décisions d'architecture (ADR)
@@ -240,11 +262,9 @@ scripts/          requêtes de démonstration (EXPLAIN)
 
 | Volet | Fait | Reste à faire |
 |---|---|---|
-| 1. Stockage | schémas et rôles par service, contraintes, index, ADR | partitionnement, sauvegarde + restauration testée |
-
+| 1. Stockage | schémas et rôles par service, contraintes, index, ADR, sauvegarde + restauration testée (`scripts/`) | partitionnement |
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | traces OpenTelemetry, alerte Grafana |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
-
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request | tests de la Saga de bout en bout |
 | Bonus | double authentification (TOTP) | prédiction |
