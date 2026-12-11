@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, CircleX, Clock, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PLANNED_SERVICES, PLATFORM_TOOLS } from '../../lib/api/health.js'
+import { CircleCheck, CircleX, ExternalLink, Lock, LoaderCircle, RefreshCw } from 'lucide-react'
+import { INTERNAL_SERVICES, PLATFORM_TOOLS } from '../../lib/api/health.js'
 import { useServiceHealth } from '../../lib/queries.js'
 import { formatTime } from '../../lib/format.js'
 import { Badge } from '../../components/ui/Badge.jsx'
@@ -121,16 +121,16 @@ export function StatusPage() {
           </Card>
 
           <Card>
-            <CardHeader title="À venir" description="Briques prévues, pas encore livrées" />
+            <CardHeader title="Services internes" description="Pas exposés via Kong : seuls les autres services les appellent" />
             <CardBody flush>
               <ul className={styles.tools}>
-                {PLANNED_SERVICES.map((service) => (
+                {INTERNAL_SERVICES.map((service) => (
                   <li key={service.id} className={styles.tool}>
                     <span>
                       <span className={styles.toolName}>{service.name}</span>
                       <span className={styles.toolDetail}>{service.detail}</span>
                     </span>
-                    <Badge icon={Clock}>Non déployé</Badge>
+                    <Badge icon={Lock}>Interne</Badge>
                   </li>
                 ))}
               </ul>

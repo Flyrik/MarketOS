@@ -58,7 +58,8 @@ export const PLATFORM_TOOLS = [
   { id: 'kafka-connect', name: 'Kafka Connect', detail: 'CDC Debezium : inventory.stock → Kafka', url: 'http://localhost:8083/connectors' },
 ]
 
-export const PLANNED_SERVICES = [{ id: 'payments', name: 'Paiements', detail: 'Encaissement, appelé par le service Commandes (Saga)' }]
+/** Services appelés seulement entre services (réseau Docker), pas exposés par Kong : le navigateur ne peut pas les sonder. */
+export const INTERNAL_SERVICES = [{ id: 'payments', name: 'Paiements', detail: 'Appelé uniquement par le service Commandes (Saga), refuse au-dessus de 200 €' }]
 
 export async function checkHealth(service) {
   const { path, method = 'GET', body, auth } = service.probe
