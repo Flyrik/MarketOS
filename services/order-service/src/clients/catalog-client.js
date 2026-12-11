@@ -6,19 +6,24 @@ const TIMEOUT_MS = 3000 // on n'attend pas sans fin un catalogue lent ou en pann
 
 const PRODUCT_QUERY = `
   query ($productId: Int!) {
-    product(productId: $productId) { productId name priceCents status }
+    product(productId: $productId) { productId name priceCents status category }
   }
 `
 
-// Renvoie { productId, name, priceCents, status }, ou null si le produit n'existe pas.
-// Lance une erreur si le catalogue ne répond pas (le controller répondra 503).
-async function getProduct(productId) {
+const CATEGORY_QUERY = `
+  query ($category: String!) {
+    products(category: $category) { productId }
+  }
+`
+
+// Envoie une requête GraphQL au catalogue. Lance 'Catalog unavailable' s'il ne répond pas (le controller répondra 503).
+async function query(gql, variables) {
   let response
   try {
     response = await fetch(CATALOG_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: PRODUCT_QUERY, variables: { productId } }),
+      body: JSON.stringify({ query: gql, variables }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
   } catch {
@@ -27,7 +32,17 @@ async function getProduct(productId) {
 
   const payload = await response.json().catch(() => null)
   if (!response.ok || !payload || payload.errors) throw new Error('Catalog unavailable')
-  return payload.data.product // null si le produit n'existe pas
+  return payload.data
 }
 
-module.exports = { getProduct }
+// Renvoie { productId, name, priceCents, status, category }, ou null si le produit n'existe pas.
+async function getProduct(productId) {
+  return (await query(PRODUCT_QUERY, { productId })).product
+}
+
+// Produits actifs d'une catégorie (le catalogue ne renvoie que les actifs par défaut) : [{ productId }]
+async function getProductsByCategory(category) {
+  return (await query(CATEGORY_QUERY, { category })).products
+}
+
+module.exports = { getProduct, getProductsByCategory }

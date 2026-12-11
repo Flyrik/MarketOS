@@ -141,4 +141,13 @@ async function getDashboardSummary(req, res) {
   sendJson(res, 200, { data: await service.getDashboardSummary() })
 }
 
-module.exports = { getDashboardSummary, getAllOrders, getOrderById, createOrder , updateOrder, createProfile }
+// GET /v1/recommendations?productId=8 : produits à proposer avec ce produit
+async function getRecommendations(req, res, url) {
+  const productId = Number(url.searchParams.get('productId'))
+  if (!Number.isInteger(productId) || productId < 1) {
+    return sendJson(res, 400, { error: 'productId doit être un entier positif' })
+  }
+  sendJson(res, 200, { data: await service.getRecommendations(productId) })
+}
+
+module.exports = { getRecommendations, getDashboardSummary, getAllOrders, getOrderById, createOrder , updateOrder, createProfile }

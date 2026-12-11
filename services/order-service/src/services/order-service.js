@@ -170,4 +170,41 @@ async function getDashboardSummary() {
     return buildSummary(totals, hours)
 }
 
-module.exports = { buildSummary, getDashboardSummary, getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }
+// Recommandations : d'abord « souvent achetés ensemble », complétées par la même catégorie
+// (démarrage à froid : un produit jamais commandé avec un autre a quand même des suggestions)
+function mergeRecommendations(productId, together, sameCategory, limit) {
+    const recos = together.map((row) => ({ productId: row.productId, reason: 'bought_together', timesTogether: row.timesTogether }))
+    for (const product of sameCategory) {
+        if (recos.length >= limit) break
+        if (product.productId === productId || recos.some((r) => r.productId === product.productId)) continue
+        recos.push({ productId: product.productId, reason: 'same_category' })
+    }
+    return recos.slice(0, limit)
+}
+
+// Classe les produits de la catégorie : les plus vendus d'abord, puis par numéro (jamais au hasard)
+function sortByBestSellers(products, sales) {
+    const orders = new Map(sales.map((row) => [row.productId, row.orders]))
+    return [...products].sort((a, b) =>
+        (orders.get(b.productId) ?? 0) - (orders.get(a.productId) ?? 0) || a.productId - b.productId)
+}
+
+async function getRecommendations(productId, limit = 3) {
+    const together = await repo.getBoughtTogether(productId, limit)
+    let sameCategory = []
+    if (together.length < limit) {
+        try {
+            const product = await catalog.getProduct(productId)
+            if (product) {
+                const products = await catalog.getProductsByCategory(product.category)
+                const sales = await repo.getSalesCount(products.map((p) => p.productId))
+                sameCategory = sortByBestSellers(products, sales)
+            }
+        } catch {
+            // catalogue indisponible : on renvoie quand même l'historique (un bonus ne doit rien bloquer)
+        }
+    }
+    return mergeRecommendations(productId, together, sameCategory, limit)
+}
+
+module.exports = { sortByBestSellers, mergeRecommendations, getRecommendations, buildSummary, getDashboardSummary, getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }

@@ -124,4 +124,32 @@ async function getDaySummary(timeZone) {
   return { totals: totals.rows[0], hours: hours.rows }
 }
 
-module.exports = { getDaySummary, getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}
+// Recommandation : produits présents dans les MÊMES commandes que productId, les plus fréquents d'abord
+async function getBoughtTogether(productId, limit) {
+  const result = await pool.query(
+    `SELECT other.product_id AS "productId", count(DISTINCT other.order_id)::int AS "timesTogether"
+     FROM orders.order_items mine
+     JOIN orders.order_items other ON other.order_id = mine.order_id AND other.product_id <> mine.product_id
+     WHERE mine.product_id = $1
+     GROUP BY other.product_id
+     ORDER BY 2 DESC, 1
+     LIMIT $2`,
+    [productId, limit]
+  )
+  return result.rows
+}
+
+// Meilleures ventes parmi une liste de produits : nombre de commandes qui contiennent chacun
+// (les produits jamais commandés n'apparaissent pas : le service les met à 0)
+async function getSalesCount(productIds) {
+  const result = await pool.query(
+    `SELECT product_id AS "productId", count(DISTINCT order_id)::int AS "orders"
+     FROM orders.order_items
+     WHERE product_id = ANY($1)
+     GROUP BY product_id`,
+    [productIds]
+  )
+  return result.rows
+}
+
+module.exports = { getSalesCount, getBoughtTogether, getDaySummary, getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}

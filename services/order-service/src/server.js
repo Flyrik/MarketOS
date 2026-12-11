@@ -23,6 +23,14 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { status: 'ok' })
     }
 
+    // GET /v1/recommendations?productId=8 → « souvent achetés ensemble » (tous les rôles humains)
+    if (req.method === 'GET' && url.pathname === '/v1/recommendations') {
+      const user = role.requireRole(req, res, ['admin', 'catalog_manager', 'analyst', 'logistics', 'customer'])
+      if (!user) return
+
+      return await controller.getRecommendations(req, res, url)
+    }
+
     // GET /v1/dashboard/summary → chiffres du jour (Vue d'ensemble). Pas le client : ce sont les ventes de tout le site
     if (req.method === 'GET' && url.pathname === '/v1/dashboard/summary') {
       const user = role.requireRole(req, res, ['admin', 'catalog_manager', 'analyst', 'logistics'])

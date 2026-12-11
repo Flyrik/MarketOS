@@ -23,6 +23,43 @@ security:
 
 paths:
 
+  # ── /v1/recommendations : « souvent achetés ensemble » (bonus) ──────────────
+  /v1/recommendations:
+
+    get:
+      summary: Produits à proposer avec un produit
+      description: >
+        Rôles : admin, catalog_manager, analyst, logistics, customer.
+        D'abord les produits présents dans les mêmes commandes (les plus fréquents),
+        complétés par les meilleures ventes actives de la même catégorie s'il y en a moins de 3
+        (lue dans le catalogue ; si le catalogue ne répond pas, seul l'historique est renvoyé).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          example: 8
+      responses:
+        "200":
+          description: Jusqu'à 3 produits recommandés (vide si aucun)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Recommendation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # ── /v1/dashboard/summary : chiffres du jour (Vue d'ensemble) ───────────────
   /v1/dashboard/summary:
 
@@ -343,6 +380,13 @@ components:
         name: { type: string, example: Toto }
         email: { type: string, format: email, example: toto@mail.fr }
         user_id: { type: integer, example: 5, description: "Id du compte dans auth (sub du JWT)" }
+
+    Recommendation:
+      type: object
+      properties:
+        productId: { type: integer, example: 3 }
+        reason: { type: string, enum: [bought_together, same_category] }
+        timesTogether: { type: integer, example: 4, description: "Nombre de commandes contenant les deux produits (seulement si bought_together)" }
 
     DashboardSummary:
       type: object
