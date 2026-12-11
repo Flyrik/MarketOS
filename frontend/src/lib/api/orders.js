@@ -51,6 +51,12 @@ export async function getDashboardSummary({ signal } = {}) {
   return data
 }
 
+/** « Souvent achetés avec » : [{ productId, reason: 'bought_together' | 'same_category', timesTogether? }]. */
+export async function getRecommendations(productId, { signal } = {}) {
+  const { data } = await request(`${BASE}/recommendations?productId=${productId}`, { signal, service: SERVICE })
+  return data
+}
+
 /** Fiche client du compte connecté (rôle customer), obligatoire avant de commander. */
 export async function createCustomerProfile({ name, email }) {
   const { data } = await request(`${BASE}/customers/me`, {

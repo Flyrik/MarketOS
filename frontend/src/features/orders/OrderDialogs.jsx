@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, UserRound } from 'lucide-react'
 import { ORDER_STATUSES } from '../../lib/api/orders.js'
-import { useAllProducts, useCreateCustomerProfile, useCreateOrder, useUpdateOrderStatus } from '../../lib/queries.js'
+import { useAllProducts, useCreateCustomerProfile, useCreateOrder, useRecommendations, useUpdateOrderStatus } from '../../lib/queries.js'
 import { formatCents } from '../../lib/format.js'
 import { useToast } from '../../app/context.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -64,6 +64,35 @@ function ProfileForm({ onCreated, onCancel }) {
   )
 }
 
+/** « Souvent acheté avec » le premier produit choisi ; masqué s'il n'y a rien à proposer. */
+function Suggestions({ productId, available, chosenIds, onAdd }) {
+  const recommendations = useRecommendations(productId)
+  const suggestions = (recommendations.data ?? [])
+    .filter((item) => !chosenIds.includes(item.productId))
+    .map((item) => ({ ...item, product: available.find((product) => product.productId === item.productId) }))
+    .filter((item) => item.product) // produit archivé ou inconnu du catalogue : on ne le propose pas
+  if (suggestions.length === 0) return null
+
+  return (
+    <div className={styles.suggestions}>
+      <p className={styles.suggestionsTitle}>Souvent acheté avec</p>
+      <ul>
+        {suggestions.map(({ productId: id, reason, timesTogether, product }) => (
+          <li key={id}>
+            <span>
+              {product.name} · {formatCents(product.priceCents)}
+              <span className={styles.hint}> — {reason === 'bought_together' ? `acheté ensemble ${timesTogether} fois` : 'même catégorie'}</span>
+            </span>
+            <Button size="sm" variant="ghost" icon={Plus} onClick={() => onAdd(id)} aria-label={`Ajouter ${product.name}`}>
+              Ajouter
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
   const [customerId, setCustomerId] = useState('')
   const [lines, setLines] = useState([{ productId: '', quantity: 1 }])
@@ -80,6 +109,14 @@ function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
   const estimatedCents = lines.reduce((sum, line) => sum + priceOf(line.productId) * line.quantity, 0)
 
   const setLine = (index, field, value) => setLines((current) => current.map((line, i) => (i === index ? { ...line, [field]: value } : line)))
+  // Remplit la première ligne vide, sinon ajoute une ligne
+  const addProduct = (productId) =>
+    setLines((current) => {
+      const empty = current.findIndex((line) => !line.productId)
+      const line = { productId: String(productId), quantity: 1 }
+      return empty === -1 ? [...current, line] : current.map((old, i) => (i === empty ? line : old))
+    })
+  const chosenIds = lines.filter((line) => line.productId).map((line) => Number(line.productId))
 
   const onSubmit = async (event) => {
     event.preventDefault()
@@ -138,6 +175,7 @@ function OrderForm({ asCustomer, onDone, onCancel, onMissingProfile }) {
       <Button variant="ghost" icon={Plus} onClick={() => setLines((current) => [...current, { productId: '', quantity: 1 }])}>
         Ajouter un produit
       </Button>
+      {chosenIds.length > 0 && <Suggestions productId={chosenIds[0]} available={available} chosenIds={chosenIds} onAdd={addProduct} />}
       <p className={styles.hint}>Total estimé : {formatCents(estimatedCents)} (le prix final est calculé par le serveur).</p>
       <p className={styles.hint}>Le stock est réservé puis le paiement est fait tout de suite (refusé au-dessus de 200 €).</p>
       <div className={styles.formFooter}>

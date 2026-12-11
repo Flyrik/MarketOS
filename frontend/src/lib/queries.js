@@ -18,6 +18,7 @@ export const queryKeys = {
   inventoryRoot: ['inventory'],
   orders: ['orders', 'list'],
   dashboard: ['orders', 'dashboard'], // sous ordersRoot : une nouvelle commande le rafraîchit
+  recommendations: (productId) => ['orders', 'recommendations', productId],
   ordersRoot: ['orders'],
   health: (serviceId) => ['health', serviceId],
 }
@@ -109,6 +110,15 @@ export function useDashboardSummary() {
     queryFn: ({ signal }) => ordersApi.getDashboardSummary({ signal }),
     enabled: allowed,
     refetchInterval: 30_000,
+  })
+}
+
+/** Produits souvent achetés avec productId (rien n'est envoyé tant qu'aucun produit n'est choisi). */
+export function useRecommendations(productId) {
+  return useQuery({
+    queryKey: queryKeys.recommendations(productId),
+    queryFn: ({ signal }) => ordersApi.getRecommendations(productId, { signal }),
+    enabled: Number.isInteger(productId),
   })
 }
 
