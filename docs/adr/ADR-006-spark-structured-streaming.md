@@ -48,3 +48,16 @@ Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-strea
 - Supprimer le volume `stream_checkpoints` fait tout relire depuis le début du topic. La table raw reçoit alors les messages une seconde fois, mais les alertes et les fenêtres restent justes (déduplication et `MERGE`), sauf pour les doublons plus vieux que le watermark.
 - `failOnDataLoss=false` : si Kafka a déjà effacé des messages (rétention de 7 jours par défaut), le job continue au lieu de s'arrêter. Le trou se voit dans les offsets de la table raw.
 - Un seul `local[2]` Spark avec 1 Go de mémoire suffit en local. En production, il faudrait un cluster et un topic à plusieurs partitions. Le code ne change pas.
+
+## Où on n'utilise pas le streaming (choix, pas oubli)
+
+Le streaming coûte plus cher qu'une requête classique : un job à faire tourner en permanence, des checkpoints, du monitoring de lag. On l'a gardé pour les rôles où attendre coûte quelque chose.
+
+| Rôle | Besoin du cahier des charges | Streaming ? | Ce qu'on fait à la place, et pourquoi ça suffit |
+|---|---|---|---|
+| logistics | Voir une rupture **avant** qu'elle arrive | Oui | Ce job : alerte en 5 à 10 s |
+| admin | Savoir en quelques secondes qu'un service ou Kafka est dégradé | Oui (monitoring) | Métriques Prometheus, lag du job dans Grafana |
+| analyst | Ventes du jour, fraîcheur < 60 s | **Non** | `GET /v1/dashboard/summary` calcule les chiffres du jour en SQL à la demande, et la page se rafraîchit toutes les 30 s : la fraîcheur est déjà < 60 s, sans job à opérer |
+| catalog_manager | Voir un prix pris en compte en < 1 min | **Non** | La mutation GraphQL écrit directement dans MongoDB : le nouveau prix est lu dès la requête suivante. Le cahier des charges le dit : « une API classique suffit » |
+
+Si l'analyste demande un jour les paniers abandonnés (fenêtre de session de 30 min), on les calculera **en batch** dans le Data Lake : la réponse n'est utile qu'après 30 min d'inactivité, donc gagner quelques secondes avec du streaming n'apporterait rien.
