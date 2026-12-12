@@ -41,6 +41,10 @@ function fakeInventory() {
       this.calls.push(['getStock', filters])
       return [{ productId: 7, warehouseId: 1, availableQuantity: 12 }]
     },
+    async getStockAlerts() {
+      this.calls.push(['getStockAlerts'])
+      return [{ eventId: '1:7:1', level: 'rupture', productId: 7, warehouseId: 1, quantityAfter: 0 }]
+    },
     async setStock(input) {
       this.calls.push(['setStock', input])
       return { ...input, availableQuantity: input.quantity }
@@ -182,6 +186,7 @@ const routes = [
   { method: 'GET', path: '/v1/warehouses', allowed: ['admin', 'analyst', 'logistics'] },
   { method: 'POST', path: '/v1/warehouses', allowed: ['admin', 'logistics'], body: { name: 'Lille', capacityUnits: 20 } },
   { method: 'GET', path: '/v1/stock', allowed: ['admin', 'catalog_manager', 'analyst', 'logistics', 'service_account'] },
+  { method: 'GET', path: '/v1/stock/alerts', allowed: ['admin', 'catalog_manager', 'analyst', 'logistics'] },
   { method: 'PUT', path: '/v1/stock', allowed: ['admin', 'logistics', 'service_account'], body: { productId: 7, warehouseId: 1, quantity: 3 } },
   {
     method: 'POST',

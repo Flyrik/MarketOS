@@ -45,6 +45,28 @@ export async function findStock(db, { productId, warehouseId }) {
   return result.rows
 }
 
+// Alertes de stock bas écrites par Spark Streaming, les plus récentes d'abord
+export async function findRecentAlerts(db, limit) {
+  const result = await db.query(
+    `SELECT alert.event_id AS "eventId",
+            alert.level,
+            alert.product_id AS "productId",
+            alert.warehouse_id AS "warehouseId",
+            warehouse.name AS "warehouseName",
+            alert.quantity_before AS "quantityBefore",
+            alert.quantity_after AS "quantityAfter",
+            alert.threshold,
+            alert.event_time AS "eventTime",
+            alert.detected_at AS "detectedAt"
+     FROM inventory.stock_alerts AS alert
+     LEFT JOIN inventory.warehouses AS warehouse ON warehouse.id = alert.warehouse_id
+     ORDER BY alert.event_time DESC
+     LIMIT $1`,
+    [limit],
+  )
+  return result.rows
+}
+
 export async function upsertStock(db, { productId, warehouseId, quantity }) {
   const result = await db.query(
     `INSERT INTO inventory.stock (product_id, warehouse_id, quantity)

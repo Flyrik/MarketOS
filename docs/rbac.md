@@ -28,6 +28,7 @@
 | `GET /v1/warehouses` | Jeton | L | — | L | L | — | — |
 | `POST /v1/warehouses` | Jeton | E | — | — | E | — | — |
 | `GET /v1/stock` ⁷ | Jeton | L | L | L | L | L | — |
+| `GET /v1/stock/alerts` (alertes de stock bas en direct, écrites par Spark Streaming) | Jeton | L | L | L | L | — | — |
 | `PUT /v1/stock` | Jeton | E | — | — | E | E | — |
 | `POST /v1/reservations` (réserver, avec `Idempotency-Key`) | non exposé ⁵ | E | — | — | — | E | — |
 | `GET /v1/reservations/{id}` | non exposé ⁵ | L | — | — | — | L | — |

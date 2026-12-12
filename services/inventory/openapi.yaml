@@ -163,6 +163,29 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/stock/alerts:
+    get:
+      summary: Dernières alertes de stock bas (temps réel)
+      description: >-
+        Les 20 alertes les plus récentes, écrites par Spark Streaming à partir du flux Kafka
+        (critique : stock au seuil ou en dessous, rupture : stock à 0).
+        Rôles : admin, catalog_manager, analyst, logistics.
+      responses:
+        "200":
+          description: Alertes, la plus récente en premier
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StockAlert"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/reservations:
     post:
       summary: Réserver du stock de façon atomique et idempotente
@@ -314,6 +337,37 @@ components:
           type: integer
         capacityUnits:
           type: integer
+    StockAlert:
+      type: object
+      properties:
+        eventId:
+          type: string
+          description: Position du changement dans le journal Postgres + produit + entrepôt
+        level:
+          type: string
+          enum: [critique, rupture]
+        productId:
+          type: integer
+        warehouseId:
+          type: integer
+        warehouseName:
+          type: string
+          nullable: true
+        quantityBefore:
+          type: integer
+          nullable: true
+        quantityAfter:
+          type: integer
+        threshold:
+          type: integer
+        eventTime:
+          type: string
+          format: date-time
+          description: Heure du changement de stock dans Postgres
+        detectedAt:
+          type: string
+          format: date-time
+          description: Heure où Spark l'a détecté
     ReservationItemInput:
       type: object
       required: [productId, warehouseId, quantity]

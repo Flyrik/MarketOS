@@ -123,11 +123,17 @@ export function createInventoryService(pool) {
     })
   }
 
+  // shortcut: les 20 dernières alertes seulement, sans filtre ni pagination ; à ajouter si l'écran en a besoin
+  function getStockAlerts() {
+    return repo.findRecentAlerts(pool, 20)
+  }
+
   return {
     health,
     getWarehouses,
     createWarehouse,
     getStock,
+    getStockAlerts,
     setStock,
     reserve,
     getReservation,

@@ -14,6 +14,7 @@ const ROLES = {
   writeWarehouses: ['admin', 'logistics'],
   readStock: ['admin', 'catalog_manager', 'analyst', 'logistics', 'service_account'],
   writeStock: ['admin', 'logistics', 'service_account'],
+  readAlerts: ['admin', 'catalog_manager', 'analyst', 'logistics'], // écran seulement : pas de service_account
   reservations: ['admin', 'service_account'], // appels du service orders (Saga)
 }
 
@@ -50,6 +51,12 @@ export function createApp(service) {
       if (req.method === 'GET' && url.pathname === '/v1/stock') {
         if (!role.requireRole(req, res, ROLES.readStock)) return
         return await controller.getStock(req, res, url)
+      }
+
+      // GET /v1/stock/alerts → dernières alertes de stock bas (écrites par Spark Streaming)
+      if (req.method === 'GET' && url.pathname === '/v1/stock/alerts') {
+        if (!role.requireRole(req, res, ROLES.readAlerts)) return
+        return await controller.getStockAlerts(req, res)
       }
 
       // PUT /v1/stock → fixer la quantité d'un produit dans un entrepôt

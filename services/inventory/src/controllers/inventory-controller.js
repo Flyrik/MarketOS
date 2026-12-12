@@ -58,6 +58,10 @@ export function createInventoryController(service) {
     sendJson(res, 200, { data: await service.getStock({ productId, warehouseId }) })
   }
 
+  async function getStockAlerts(req, res) {
+    sendJson(res, 200, { data: await service.getStockAlerts() })
+  }
+
   async function setStock(req, res) {
     const stock = validateStock(await readJson(req))
     sendJson(res, 200, { data: await service.setStock(stock) })
@@ -89,6 +93,7 @@ export function createInventoryController(service) {
     getWarehouses,
     createWarehouse,
     getStock,
+    getStockAlerts,
     setStock,
     reserve,
     getReservation,
