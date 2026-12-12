@@ -153,11 +153,35 @@ Si Kafka Connect s'arrête, PostgreSQL garde les changements non lus et Kafka
 Connect reprend là où il s'était arrêté. Détails :
 [data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
 
-Spark Structured Streaming lit le topic toutes les 5 s. Il écrit des alertes de stock bas
+Spark Structured Streaming lit le topic toutes les 2 s. Il écrit des alertes de stock bas
 (`critique` ≤ 10, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
 en exactly-once grâce au checkpoint et à la déduplication sur le `lsn`. Le job est dans le
 profil `streaming` : `docker compose --profile streaming up -d --build stock-streaming`.
 Détails : [data-engineering/spark/streaming/README.md](data-engineering/spark/streaming/README.md).
+
+**Alertes à l'écran** : Spark copie aussi chaque alerte dans la table Postgres
+`inventory.stock_alerts` (compte `streaming_svc`, qui peut seulement y ajouter des lignes).
+Le service inventory les expose (`GET /v1/stock/alerts`) et la Vue d'ensemble les affiche
+dans la carte « Alertes de stock en direct », relue toutes les 2 s. Délai entre le changement
+de stock et l'écran : en général moins de 5 s (mesuré : 0,6 à 4 s jusqu'à l'API, plus 2 s au plus de relecture).
+
+```
+UPDATE stock → Debezium → Kafka → Spark → inventory.stock_alerts → GET /v1/stock/alerts → Vue d'ensemble
+```
+
+Démo :
+1. lancer le job (commande ci-dessus) et le front, se connecter en `logistique@` ;
+2. ouvrir la Vue d'ensemble dans un onglet, la page Stock dans un autre ;
+3. passer un produit à 5, puis à 0 ;
+4. sans recharger, une alerte « Critique » puis « Rupture » apparaît sur la Vue d'ensemble.
+
+Base déjà créée avant cette fonctionnalité (le script ne tourne tout seul que sur une base
+vide) : ajouter `STREAMING_DB_PASSWORD` dans `.env`, puis une seule fois :
+
+```powershell
+docker compose up -d postgres   # le conteneur reçoit STREAMING_DB_PASSWORD
+docker compose exec -T postgres bash -c 'bash -s' < database/postgres/09-stock-alerts.sh
+```
 
 Plus de détails : [aide/architecture.md](aide/architecture.md).
 
@@ -303,6 +327,6 @@ scripts/          sauvegarde / test de restauration, requêtes de démonstration
 | 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders) | alerte Grafana |
-| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake, ADR | lag Kafka et Spark dans Grafana |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR | lag Kafka et Spark dans Grafana |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request | tests de la Saga de bout en bout |
 | Bonus | double authentification (TOTP) | prédiction |

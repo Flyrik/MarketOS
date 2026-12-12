@@ -11,9 +11,9 @@ Lit en continu le topic Kafka `market.inventory.stock` (changements de `inventor
 Choix et garanties : [ADR-006](../../../docs/adr/ADR-006-spark-structured-streaming.md).
 
 ```
-PostgreSQL ─ Debezium ─▶ Kafka market.inventory.stock ─▶ Spark (micro-batch toutes les 5 s)
+PostgreSQL ─ Debezium ─▶ Kafka market.inventory.stock ─▶ Spark (micro-batch toutes les 2 s)
                                                            ├─▶ raw/streaming/inventory_stock_events
-                                                           ├─▶ consumption/stock_alerts        (+ log « ALERTE STOCK »)
+                                                           ├─▶ consumption/stock_alerts        (+ log « ALERTE STOCK » + copie dans Postgres inventory.stock_alerts)
                                                            └─▶ consumption/stock_movements_30s
 ```
 
@@ -57,9 +57,10 @@ docker compose run --rm stock-streaming show events
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9094` (`kafka:9092` dans compose) | serveur Kafka |
 | `STOCK_TOPIC` | `market.inventory.stock` | topic lu |
 | `LOW_STOCK_THRESHOLD` | `10` | seuil de l'alerte `critique` |
-| `TRIGGER_SECONDS` | `5` | un micro-batch toutes les N secondes |
+| `TRIGGER_SECONDS` | `2` | un micro-batch toutes les N secondes |
 | `CHECKPOINT_DIR` | `/checkpoints` | dossier des checkpoints |
 | `OBJECT_STORAGE_*` | | RustFS (endpoint, bucket, clés) ; le bucket est créé s'il n'existe pas |
+| `PGHOST`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | | Postgres où copier les alertes (compte `streaming_svc`, qui peut seulement y ajouter des lignes) |
 
 ## Tests
 

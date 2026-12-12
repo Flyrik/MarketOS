@@ -81,14 +81,14 @@ export function useStock() {
   return { ...query, allowed }
 }
 
-/** Alertes temps réel (Spark Streaming) : relues toutes les 5 s, le rythme des micro-batchs Spark. */
+/** Alertes temps réel (Spark Streaming) : relues toutes les 2 s, le rythme des micro-batchs Spark. */
 export function useStockAlerts() {
   const allowed = usePermission('stock.read')
   return useQuery({
     queryKey: queryKeys.stockAlerts,
     queryFn: ({ signal }) => inventoryApi.listStockAlerts({ signal }),
     enabled: allowed,
-    refetchInterval: 5_000,
+    refetchInterval: 2_000,
   })
 }
 

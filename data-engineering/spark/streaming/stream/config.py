@@ -34,7 +34,7 @@ class Settings:
             topic=os.environ.get("STOCK_TOPIC", "market.inventory.stock"),
             # en dessous ou égal à ce nombre d'unités, une baisse du stock déclenche une alerte
             low_stock_threshold=int(os.environ.get("LOW_STOCK_THRESHOLD", "10")),
-            trigger_seconds=int(os.environ.get("TRIGGER_SECONDS", "5")),
+            trigger_seconds=int(os.environ.get("TRIGGER_SECONDS", "2")),  # 2 s : alerte à l'écran en moins de 5 s (slide Logistique)
             checkpoint_dir=os.environ.get("CHECKPOINT_DIR", "/checkpoints"),
             endpoint=os.environ.get("OBJECT_STORAGE_ENDPOINT", "http://localhost:9100"),
             bucket=os.environ.get("OBJECT_STORAGE_BUCKET", "market-data"),

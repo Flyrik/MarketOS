@@ -166,7 +166,7 @@ function LiveAlertsCard({ products }) {
   const nameOf = (productId) => products.data?.find((product) => product.productId === productId)?.name ?? `Produit #${productId}`
   return (
     <Card>
-      <CardHeader title="Alertes de stock en direct" description="Détectées par Spark Streaming dans le flux Kafka · actualisé toutes les 5 s" />
+      <CardHeader title="Alertes de stock en direct" description="Détectées par Spark Streaming dans le flux Kafka · actualisé toutes les 2 s" />
       <CardBody flush>
         {alerts.error ? (
           <ErrorState compact error={alerts.error} onRetry={alerts.refetch} />

@@ -112,14 +112,16 @@ def write_alerts(settings):
             for row in rows[:100]:
                 log("ALERTE STOCK", level=row.level, product_id=row.product_id, warehouse_id=row.warehouse_id,
                     quantity=row.quantity_after, threshold=row.threshold)
+            # Postgres d'abord : l'écriture Delta prend ~2 s, l'écran n'a pas à l'attendre.
+            # Les deux écritures ignorent un micro-batch rejoué, l'ordre ne change donc rien au résultat.
+            # Si Postgres ne répond pas, l'erreur arrête le job : Docker le relance et le micro-batch est rejoué.
+            if rows:
+                save_alerts_to_postgres(rows)
             # txnAppId + txnVersion : si Spark rejoue ce micro-batch après une panne, Delta ne l'écrit pas deux fois
             (batch.write.format("delta").mode("append")
              .option("txnAppId", "stock-alerts").option("txnVersion", batch_id)
              .option("userMetadata", f"stream=stock-alerts batch={batch_id}")
              .save(path))
-            # si Postgres ne répond pas, l'erreur arrête le job : Docker le relance et le micro-batch est rejoué
-            if rows:
-                save_alerts_to_postgres(rows)
         finally:
             batch.unpersist()
 

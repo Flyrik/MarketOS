@@ -16,7 +16,7 @@ Le cahier des charges impose Spark Structured Streaming. Debezium garantit « au
 
 | Option | Points forts | Points faibles |
 |---|---|---|
-| **Spark Structured Streaming, micro-batchs** (retenu) | Imposé par le sujet ; même moteur et même format (Delta) que le batch du Data Lake ; checkpoint et watermark fournis | Latence de quelques secondes (un micro-batch toutes les 5 s) ; JVM lourde pour un petit volume |
+| **Spark Structured Streaming, micro-batchs** (retenu) | Imposé par le sujet ; même moteur et même format (Delta) que le batch du Data Lake ; checkpoint et watermark fournis | Latence de quelques secondes (un micro-batch toutes les 2 s) ; JVM lourde pour un petit volume |
 | Spark, mode continu | Latence en millisecondes | Expérimental ; pas d'agrégation ni de fenêtre |
 | Kafka Streams / Flink | Vrai flux événement par événement | Hors du sujet ; une technologie de plus à apprendre et à opérer |
 | Consommateur Kafka dans le service inventory | Rien de plus à déployer | Mélange métier et analytique ; la reprise sans doublon serait à coder soi-même |
@@ -36,6 +36,7 @@ Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-strea
 - La photo de départ de Debezium (`op = r`) n'est ni un mouvement ni une alerte : elle donne seulement la quantité de départ.
 - Une ligne de stock supprimée (`op = d`) compte comme une quantité qui tombe à 0.
 - Le job écrit une ligne JSON par micro-batch (débit, `offsets_behind_latest` = retard sur Kafka) et une ligne `ALERTE STOCK` par alerte. Ces lignes serviront au monitoring Grafana.
+- **Alertes à l'écran** : ni le navigateur ni l'API ne savent lire une table Delta dans RustFS. `stock-alerts` copie donc chaque alerte, avant l'écriture Delta (qui prend ~2 s), dans la table Postgres `inventory.stock_alerts` (`INSERT … ON CONFLICT DO NOTHING` sur `event_id` : un micro-batch rejoué n'ajoute rien). Spark se connecte avec le compte `streaming_svc`, qui peut seulement ajouter des lignes dans cette table. Le service inventory les expose (`GET /v1/stock/alerts`) et la Vue d'ensemble les affiche. Si Postgres ne répond pas, le job s'arrête, Docker le relance et le micro-batch est rejoué : rien n'est perdu.
 
 ## Conséquences
 
@@ -44,7 +45,7 @@ Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-strea
   - 2 `UPDATE` font apparaître une alerte `critique` et une alerte `rupture` environ 3 s plus tard ;
   - job arrêté, 3 changements, redémarrage : chaque requête lit exactement les 3 messages manqués, sans perte ni doublon (produit 5 : 120 → 8, soit 112 unités sorties en 3 changements) ;
   - dernier message Debezium renvoyé à la main dans le topic : il est ajouté à la table raw (17 lignes) mais ne crée pas d'alerte en plus ; la table des mouvements garde 4 lignes (même déduplication que les alertes).
-- Latence d'une alerte : de 5 à 10 secondes (un micro-batch toutes les 5 s, plus le temps d'écriture), ce qui suffit pour l'onglet Logistique.
+- Latence d'une alerte, mesurée en local (4 essais) : de 0,6 à 4 s entre le changement de stock et l'API, plus jusqu'à 2 s avant que l'écran relise l'API. Le plus souvent sous les 5 s demandées pour la logistique, sans garantie stricte (p95 non mesuré sur un vrai volume). Au départ le micro-batch était de 5 s : avec la relecture de l'écran, on pouvait atteindre 10 s.
 - Supprimer le volume `stream_checkpoints` fait tout relire depuis le début du topic. La table raw reçoit alors les messages une seconde fois, mais les alertes et les fenêtres restent justes (déduplication et `MERGE`), sauf pour les doublons plus vieux que le watermark.
 - `failOnDataLoss=false` : si Kafka a déjà effacé des messages (rétention de 7 jours par défaut), le job continue au lieu de s'arrêter. Le trou se voit dans les offsets de la table raw.
 - Un seul `local[2]` Spark avec 1 Go de mémoire suffit en local. En production, il faudrait un cluster et un topic à plusieurs partitions. Le code ne change pas.
