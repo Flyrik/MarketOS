@@ -77,13 +77,39 @@ def read_kafka(spark, settings):
     )
 
 
+INSERT_ALERT = """
+    INSERT INTO inventory.stock_alerts (event_id, level, product_id, warehouse_id, quantity_before,
+                                        quantity_after, threshold, event_time, detected_at)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ON CONFLICT DO NOTHING
+"""
+
+
+def save_alerts_to_postgres(rows):
+    """Copie les alertes dans inventory.stock_alerts pour l'écran. ON CONFLICT : un micro-batch rejoué
+    après une panne renvoie les mêmes event_id, Postgres les ignore (pas de doublon à l'écran)."""
+    import psycopg
+
+    # connexion lue dans PGHOST, PGUSER, PGPASSWORD, PGDATABASE (compte streaming_svc, voir compose.yaml) ;
+    # heures en UTC comme la session Spark
+    with psycopg.connect(connect_timeout=5, options="-c timezone=UTC") as conn, conn.cursor() as cur:
+        cur.executemany(INSERT_ALERT, [
+            (r.event_id, r.level, r.product_id, r.warehouse_id, r.quantity_before, r.quantity_after,
+             r.threshold, r.event_time, r.detected_at)
+            for r in rows
+        ])
+
+
 def write_alerts(settings):
     path = settings.uri(TABLES["alerts"])
 
     def handle(batch, batch_id):
         batch.persist()
         try:
-            for row in batch.limit(100).collect():
+            # shortcut: toutes les alertes du micro-batch passent par le driver (quelques lignes) ;
+            # à revoir si un micro-batch en produit des milliers
+            rows = batch.collect()
+            for row in rows[:100]:
                 log("ALERTE STOCK", level=row.level, product_id=row.product_id, warehouse_id=row.warehouse_id,
                     quantity=row.quantity_after, threshold=row.threshold)
             # txnAppId + txnVersion : si Spark rejoue ce micro-batch après une panne, Delta ne l'écrit pas deux fois
@@ -91,6 +117,9 @@ def write_alerts(settings):
              .option("txnAppId", "stock-alerts").option("txnVersion", batch_id)
              .option("userMetadata", f"stream=stock-alerts batch={batch_id}")
              .save(path))
+            # si Postgres ne répond pas, l'erreur arrête le job : Docker le relance et le micro-batch est rejoué
+            if rows:
+                save_alerts_to_postgres(rows)
         finally:
             batch.unpersist()
 

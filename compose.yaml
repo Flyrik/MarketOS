@@ -486,6 +486,11 @@ services: #nos services (conteneurs) à lancer
       OBJECT_STORAGE_BUCKET: market-data
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
       OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Define OBJECT_STORAGE_SECRET_KEY in .env}
+      # alertes copiées dans inventory.stock_alerts (lues par psycopg) : compte qui peut seulement y ajouter des lignes
+      PGHOST: postgres
+      PGDATABASE: market
+      PGUSER: streaming_svc
+      PGPASSWORD: ${STREAMING_DB_PASSWORD:?Define STREAMING_DB_PASSWORD in .env}
     volumes:
       # le checkpoint (offsets Kafka déjà traités + état des fenêtres) survit au redémarrage du conteneur
       - stream_checkpoints:/checkpoints
@@ -496,6 +501,8 @@ services: #nos services (conteneurs) à lancer
         condition: service_healthy
       kafka-connect-init:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
 volumes:
   postgres_data:
   mongo_data:
