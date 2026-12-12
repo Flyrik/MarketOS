@@ -5,7 +5,7 @@ Lit en continu le topic Kafka `market.inventory.stock` (changements de `inventor
 | Table | Contenu |
 |---|---|
 | `raw/streaming/inventory_stock_events` | chaque message reçu, tel quel (+ topic, partition, offset, heure de réception) |
-| `consumption/stock_alerts` | une alerte quand le stock **baisse** jusqu'au seuil : `critique` si la quantité est ≤ `LOW_STOCK_THRESHOLD` (10 par défaut), `rupture` à 0 |
+| `consumption/stock_alerts` | une alerte quand le stock **baisse** jusqu'au seuil : `critique` si la quantité est ≤ `LOW_STOCK_THRESHOLD` (19 par défaut, soit sous 20 comme la page Stock), `rupture` à 0 |
 | `consumption/stock_movements_30s` | par produit, entrepôt et fenêtre fixe de 30 s : unités sorties, unités entrées, nombre de changements, dernière quantité |
 
 Choix et garanties : [ADR-006](../../../docs/adr/ADR-006-spark-structured-streaming.md).
@@ -56,7 +56,7 @@ docker compose run --rm stock-streaming show events
 |---|---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9094` (`kafka:9092` dans compose) | serveur Kafka |
 | `STOCK_TOPIC` | `market.inventory.stock` | topic lu |
-| `LOW_STOCK_THRESHOLD` | `10` | seuil de l'alerte `critique` |
+| `LOW_STOCK_THRESHOLD` | `19` | seuil de l'alerte `critique` |
 | `TRIGGER_SECONDS` | `2` | un micro-batch toutes les N secondes |
 | `CHECKPOINT_DIR` | `/checkpoints` | dossier des checkpoints |
 | `OBJECT_STORAGE_*` | | RustFS (endpoint, bucket, clés) ; le bucket est créé s'il n'existe pas |

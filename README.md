@@ -154,7 +154,7 @@ Connect reprend là où il s'était arrêté. Détails :
 [data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
 
 Spark Structured Streaming lit le topic toutes les 2 s. Il écrit des alertes de stock bas
-(`critique` ≤ 10, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
+(`critique` sous 20 unités comme la page Stock, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
 en exactly-once grâce au checkpoint et à la déduplication sur le `lsn`. Le job est dans le
 profil `streaming` : `docker compose --profile streaming up -d --build stock-streaming`.
 Détails : [data-engineering/spark/streaming/README.md](data-engineering/spark/streaming/README.md).

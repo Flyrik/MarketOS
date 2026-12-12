@@ -28,7 +28,7 @@ Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-strea
 | Requête | Sortie (Delta, bucket `market-data`) | Garantie |
 |---|---|---|
 | `stock-events` | `raw/streaming/inventory_stock_events` : chaque message, tel quel, avec topic, partition et offset | Sink Delta + checkpoint : exactly-once (chaque offset écrit une seule fois) |
-| `stock-alerts` | `consumption/stock_alerts` : `critique` (quantité ≤ seuil, 10 par défaut) ou `rupture` (0), seulement quand le stock **baisse** | `foreachBatch` avec écriture Delta idempotente (`txnAppId` + `txnVersion` = numéro du micro-batch) ; doublons Debezium écartés sur `event_id` |
+| `stock-alerts` | `consumption/stock_alerts` : `critique` (quantité ≤ seuil, 19 par défaut : sous 20, le même seuil que la page Stock du front) ou `rupture` (0), seulement quand le stock **baisse** | `foreachBatch` avec écriture Delta idempotente (`txnAppId` + `txnVersion` = numéro du micro-batch) ; doublons Debezium écartés sur `event_id` |
 | `stock-movements` | `consumption/stock_movements_30s` : unités sorties / entrées, nombre de changements, dernière quantité, par produit, entrepôt et fenêtre fixe de 30 s | Mode `update` + `MERGE` sur (fenêtre, produit, entrepôt) : rejouer un micro-batch réécrit les mêmes valeurs ; doublons écartés sur `event_id` |
 
 - **Identifiant d'un changement** : `event_id = lsn:produit:entrepôt`. Le `lsn` est la position du changement dans le journal PostgreSQL : un message renvoyé par Debezium a le même.

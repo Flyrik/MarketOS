@@ -481,7 +481,7 @@ services: #nos services (conteneurs) à lancer
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       STOCK_TOPIC: market.inventory.stock
-      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-10}
+      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-19} # ≤ 19 = sous 20 : même seuil « Critique » que la page Stock (frontend/src/lib/stock.js)
       OBJECT_STORAGE_ENDPOINT: http://rustfs:9000
       OBJECT_STORAGE_BUCKET: market-data
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
