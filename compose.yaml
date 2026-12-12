@@ -24,6 +24,7 @@ services: #nos services (conteneurs) à lancer
       PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Define PAYMENTS_DB_PASSWORD in .env}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
+      STREAMING_DB_PASSWORD: ${STREAMING_DB_PASSWORD:?Define STREAMING_DB_PASSWORD in .env} # compte de Spark Streaming (09-stock-alerts.sh)
       TEST_USERS_PASSWORD: ${TEST_USERS_PASSWORD:?Define TEST_USERS_PASSWORD in .env}
       SVC_ORDERS_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env} # compte technique svc-orders (04-users.sh)
 
@@ -432,6 +433,7 @@ services: #nos services (conteneurs) à lancer
       CONNECT_CONFIG_PROVIDERS: env
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
+      STREAMING_DB_PASSWORD: ${STREAMING_DB_PASSWORD:?Define STREAMING_DB_PASSWORD in .env} # compte de Spark Streaming (09-stock-alerts.sh)
     ports:
       - "127.0.0.1:8083:8083"     # son API, pour voir l'état du connecteur
     depends_on:
