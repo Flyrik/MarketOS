@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, BarChart3, Boxes, Euro, Package, PackageX, RefreshCw, ShoppingBasket, ShoppingCart, TriangleAlert, Warehouse } from 'lucide-react'
-import { useAllProducts, useDashboardSummary, useInventoryOverview, useOrders, usePermission, useServiceHealth } from '../../lib/queries.js'
+import { useAllProducts, useDashboardSummary, useInventoryOverview, useOrders, usePermission, useServiceHealth, useStockAlerts } from '../../lib/queries.js'
 import { useSession } from '../../lib/auth/session.js'
 import { formatCents, formatNumber, formatPercent, formatRelative } from '../../lib/format.js'
 import { getStockLevel, isAlert } from '../../lib/stock.js'
@@ -155,6 +155,62 @@ function RecentOrdersCard({ orders, mine }) {
   )
 }
 
+const ALERT_LEVELS = {
+  rupture: { label: 'Rupture', tone: 'danger' },
+  critique: { label: 'Critique', tone: 'warning' },
+}
+
+/** Volet 4 : alertes levées par Spark Streaming (Debezium → Kafka → Spark → Postgres → API inventory). */
+function LiveAlertsCard({ products }) {
+  const alerts = useStockAlerts()
+  const nameOf = (productId) => products.data?.find((product) => product.productId === productId)?.name ?? `Produit #${productId}`
+  return (
+    <Card>
+      <CardHeader title="Alertes de stock en direct" description="Détectées par Spark Streaming dans le flux Kafka · actualisé toutes les 5 s" />
+      <CardBody flush>
+        {alerts.error ? (
+          <ErrorState compact error={alerts.error} onRetry={alerts.refetch} />
+        ) : alerts.isPending ? (
+          <SkeletonRows rows={3} columns={5} />
+        ) : alerts.data.length === 0 ? (
+          <EmptyState compact icon={TriangleAlert} title="Aucune alerte" description="Une alerte apparaît quelques secondes après qu’un stock passe sous le seuil." />
+        ) : (
+          <Table caption="Alertes de stock en direct">
+            <thead>
+              <tr>
+                <th scope="col">Niveau</th>
+                <th scope="col">Produit</th>
+                <th scope="col">Entrepôt</th>
+                <th scope="col" className={table.cellNum}>
+                  Stock
+                </th>
+                <th scope="col">Quand</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alerts.data.slice(0, 6).map((alert) => (
+                <tr key={alert.eventId}>
+                  <td>
+                    <Badge tone={ALERT_LEVELS[alert.level].tone} dot>
+                      {ALERT_LEVELS[alert.level].label}
+                    </Badge>
+                  </td>
+                  <td className={table.cellPrimary}>{nameOf(alert.productId)}</td>
+                  <td>{alert.warehouseName ?? `#${alert.warehouseId}`}</td>
+                  <td className={table.cellNum}>
+                    {alert.quantityBefore ?? '?'} → {alert.quantityAfter}
+                  </td>
+                  <td className={table.cellSecondary}>{formatRelative(alert.eventTime)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </CardBody>
+    </Card>
+  )
+}
+
 export function DashboardPage() {
   const { claims } = useSession()
   const products = useAllProducts()
@@ -296,6 +352,8 @@ export function DashboardPage() {
             </CardBody>
           </Card>
         )}
+
+        {canStock && <LiveAlertsCard products={products} />}
 
         {canStock && (
           <div className={layout.split}>

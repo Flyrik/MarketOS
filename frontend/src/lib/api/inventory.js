@@ -37,3 +37,9 @@ export async function setStock({ productId, warehouseId, quantity }) {
   })
   return data
 }
+
+/** 20 dernières alertes de stock bas, écrites par Spark Streaming (flux Kafka), la plus récente d'abord. */
+export async function listStockAlerts({ signal } = {}) {
+  const { data } = await request(`${BASE}/stock/alerts`, { signal, service: SERVICE })
+  return data
+}

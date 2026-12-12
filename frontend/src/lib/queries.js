@@ -15,6 +15,7 @@ export const queryKeys = {
   catalogRoot: ['catalog'],
   warehouses: ['inventory', 'warehouses'],
   stock: ['inventory', 'stock'],
+  stockAlerts: ['inventory', 'stock-alerts'],
   inventoryRoot: ['inventory'],
   orders: ['orders', 'list'],
   dashboard: ['orders', 'dashboard'], // sous ordersRoot : une nouvelle commande le rafraîchit
@@ -78,6 +79,17 @@ export function useStock() {
     enabled: allowed,
   })
   return { ...query, allowed }
+}
+
+/** Alertes temps réel (Spark Streaming) : relues toutes les 5 s, le rythme des micro-batchs Spark. */
+export function useStockAlerts() {
+  const allowed = usePermission('stock.read')
+  return useQuery({
+    queryKey: queryKeys.stockAlerts,
+    queryFn: ({ signal }) => inventoryApi.listStockAlerts({ signal }),
+    enabled: allowed,
+    refetchInterval: 5_000,
+  })
 }
 
 function useInventoryMutation(mutationFn) {
