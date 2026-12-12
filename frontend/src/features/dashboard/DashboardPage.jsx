@@ -4,7 +4,7 @@ import { ArrowRight, BarChart3, Boxes, Euro, Package, PackageX, RefreshCw, Shopp
 import { useAllProducts, useDashboardSummary, useInventoryOverview, useOrders, usePermission, useServiceHealth, useStockAlerts } from '../../lib/queries.js'
 import { useSession } from '../../lib/auth/session.js'
 import { formatCents, formatNumber, formatPercent, formatRelative } from '../../lib/format.js'
-import { getStockLevel, isAlert } from '../../lib/stock.js'
+import { getStockLevel, isAlert, STOCK_THRESHOLDS } from '../../lib/stock.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Badge } from '../../components/ui/Badge.jsx'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card.jsx'
@@ -275,11 +275,11 @@ export function DashboardPage() {
       />,
       <StatTile
         key="alerts"
-        label="Alertes de stock"
-        icon={TriangleAlert}
+        label="Stock à réassortir"
+        icon={Boxes}
         loading={inventory.isPending}
         value={inventory.error ? '—' : formatNumber(stock.alerts.length)}
-        context={inventory.error ? 'Stock indisponible' : stock.alerts.length ? 'Lignes sous le seuil de réassort' : 'Aucune ligne sous le seuil'}
+        context={inventory.error ? 'Stock indisponible' : stock.alerts.length ? `Lignes sous ${STOCK_THRESHOLDS.low} unités, en ce moment` : `Aucune ligne sous ${STOCK_THRESHOLDS.low} unités`}
         tone={inventory.error ? 'danger' : stock.alerts.length ? 'warning' : 'neutral'}
       />,
     )
