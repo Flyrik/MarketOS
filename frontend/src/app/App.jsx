@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router'
 import { ThemeProvider } from './ThemeProvider.jsx'
 import { RequireAuth, RequirePermission } from './RouteGuards.jsx'
 import { restoreSession, useSession } from '../lib/auth/session.js'
@@ -39,42 +39,55 @@ function SessionCacheGuard() {
 const router = createBrowserRouter([
   { path: '/connexion', element: <LoginPage /> },
   {
-    element: (
-      <RequireAuth>
-        <AppShell />
-      </RequireAuth>
-    ),
+    // Consigne : un visiteur consulte le catalogue sans compte ; il se connecte seulement pour commander.
+    element: <AppShell />,
     children: [
       {
         errorElement: <RouteErrorPage />,
         children: [
-          { index: true, element: <DashboardPage /> },
           { path: 'catalogue', element: <CatalogPage /> },
-          {
-            path: 'stock',
-            element: (
-              <RequirePermission permission="stock.read">
-                <InventoryPage />
-              </RequirePermission>
-            ),
-          },
-          {
-            path: 'commandes',
-            element: (
-              <RequirePermission permission="orders.read">
-                <OrdersPage />
-              </RequirePermission>
-            ),
-          },
-          {
-            path: 'services',
-            element: (
-              <RequirePermission permission="platform.status">
-                <StatusPage />
-              </RequirePermission>
-            ),
-          },
           { path: '*', element: <NotFoundPage /> },
+          {
+            element: (
+              <RequireAuth anonymousTo="/catalogue">
+                <Outlet />
+              </RequireAuth>
+            ),
+            children: [{ index: true, element: <DashboardPage /> }],
+          },
+          {
+            element: (
+              <RequireAuth>
+                <Outlet />
+              </RequireAuth>
+            ),
+            children: [
+              {
+                path: 'stock',
+                element: (
+                  <RequirePermission permission="stock.read">
+                    <InventoryPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'commandes',
+                element: (
+                  <RequirePermission permission="orders.read">
+                    <OrdersPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'services',
+                element: (
+                  <RequirePermission permission="platform.status">
+                    <StatusPage />
+                  </RequirePermission>
+                ),
+              },
+            ],
+          },
         ],
       },
     ],

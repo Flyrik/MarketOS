@@ -7,8 +7,11 @@ import { Card } from '../components/ui/Card.jsx'
 import { EmptyState } from '../components/ui/Feedback.jsx'
 import styles from './RouteGuards.module.css'
 
-/** Toute l'application exige une session ; sinon redirection vers la connexion. */
-export function RequireAuth({ children }) {
+/**
+ * Page réservée aux comptes connectés ; un visiteur est envoyé vers la connexion
+ * (ou vers anonymousTo : l'accueil renvoie un visiteur sur le catalogue, public).
+ */
+export function RequireAuth({ anonymousTo, children }) {
   const session = useSession()
   const location = useLocation()
 
@@ -21,6 +24,7 @@ export function RequireAuth({ children }) {
     )
   }
   if (session.status !== 'authenticated') {
+    if (anonymousTo) return <Navigate to={anonymousTo} replace />
     // Après une déconnexion volontaire, pas de retour automatique : le compte suivant repart de l'accueil.
     const next = `${location.pathname}${location.search}`
     const keepNext = session.endedBy !== 'logout' && next !== '/'
