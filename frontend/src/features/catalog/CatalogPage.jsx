@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Package, PackagePlus, Pencil, Search, X } from 'lucide-react'
+import { Archive, Package, PackagePlus, Pencil, Search, ShoppingCart, X } from 'lucide-react'
 import { useAllProducts, useArchiveProduct, usePermission, useStock } from '../../lib/queries.js'
 import { capitalize, formatCents, formatNumber, formatRelative } from '../../lib/format.js'
 import { useDebouncedValue, useUrlState } from '../../lib/hooks.js'
@@ -7,7 +7,7 @@ import { nextSort, sortRows } from '../../lib/sort.js'
 import { useToast } from '../../app/context.js'
 import { useSession } from '../../lib/auth/session.js'
 import { Badge } from '../../components/ui/Badge.jsx'
-import { Button } from '../../components/ui/Button.jsx'
+import { Button, ButtonLink } from '../../components/ui/Button.jsx'
 import { Card, CardFooter } from '../../components/ui/Card.jsx'
 import { ConfirmDialog } from '../../components/ui/Dialog.jsx'
 import { PageHeader, Segmented, Toolbar } from '../../components/ui/Display.jsx'
@@ -25,12 +25,15 @@ const normalize = (value) =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 
+const NEW_ORDER_PATH = '/commandes?nouvelle=1'
+
 export function CatalogPage() {
   const [params, setParams] = useUrlState()
-  // Un client ne voit que les produits en vente (même si ?statut= est dans l'URL)
+  // Un client ou un visiteur ne voit que les produits en vente (même si ?statut= est dans l'URL)
   const { claims } = useSession()
-  const isCustomer = claims?.roles?.includes('customer')
-  const status = isCustomer ? 'active' : (params.get('statut') ?? 'active')
+  const isShopper = !claims || claims.roles?.includes('customer')
+  const canOrder = usePermission('orders.create')
+  const status = isShopper ? 'active' : (params.get('statut') ?? 'active')
   const category = params.get('categorie') ?? ''
   const selectedId = Number(params.get('produit')) || null
   const creating = params.get('nouveau') === '1'
@@ -98,10 +101,21 @@ export function CatalogPage() {
         title="Catalogue"
         description="Référentiel produits servi par le service Catalogue (GraphQL · MongoDB). Les produits archivés restent consultables pour préserver l’historique des commandes."
         actions={
-          canWrite && (
+          canWrite ? (
             <Button variant="primary" icon={PackagePlus} onClick={() => setParams({ nouveau: 1 })}>
               Nouveau produit
             </Button>
+          ) : !claims ? (
+            // Visiteur : connexion (ou création de compte), puis retour direct sur la fenêtre de commande
+            <ButtonLink to={`/connexion?suite=${encodeURIComponent(NEW_ORDER_PATH)}`} variant="primary" icon={ShoppingCart}>
+              Commander
+            </ButtonLink>
+          ) : (
+            canOrder && (
+              <ButtonLink to={NEW_ORDER_PATH} variant="primary" icon={ShoppingCart}>
+                Commander
+              </ButtonLink>
+            )
           )
         }
       />
@@ -125,7 +139,7 @@ export function CatalogPage() {
               </option>
             ))}
           </Select>
-          {!isCustomer && (
+          {!isShopper && (
             <Segmented
               label="Filtrer par statut"
               value={status}
