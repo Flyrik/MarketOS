@@ -4,11 +4,12 @@ import { can } from '../lib/auth/permissions.js'
 /**
  * Source unique de la navigation : barre latérale, palette de commandes et titres.
  * `permission` : l'entrée n'apparaît que pour les rôles qui ont ce droit.
+ * `auth` : l'entrée n'apparaît qu'une fois connecté (un visiteur ne voit que le catalogue).
  */
 export const NAV_SECTIONS = [
   {
     label: 'Pilotage',
-    items: [{ to: '/', label: 'Vue d’ensemble', icon: LayoutDashboard, end: true }],
+    items: [{ to: '/', label: 'Vue d’ensemble', icon: LayoutDashboard, end: true, auth: true }],
   },
   {
     label: 'Opérations',
@@ -24,7 +25,7 @@ export const NAV_SECTIONS = [
   },
 ]
 
-const visible = (item, claims) => !item.permission || can(claims, item.permission)
+const visible = (item, claims) => (!item.auth || Boolean(claims)) && (!item.permission || can(claims, item.permission))
 
 export function navSectionsFor(claims) {
   return NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => visible(item, claims)) })).filter(

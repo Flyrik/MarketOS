@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router'
-import { LogOut, ShieldCheck } from 'lucide-react'
+import { LogIn, LogOut, ShieldCheck } from 'lucide-react'
+import { ButtonLink } from '../ui/Button.jsx'
 import { TwoFactorDialog } from '../../features/auth/TwoFactorDialog.jsx'
 import { navSectionsFor } from '../../app/navigation.js'
 import { useServiceHealth } from '../../lib/queries.js'
@@ -118,7 +119,14 @@ export function Sidebar({ open, onClose }) {
 
         <div className={styles.footer}>
           {can(claims, 'platform.status') && <PlatformStatus />}
-          <UserCard />
+          {claims ? (
+            <UserCard />
+          ) : (
+            // Visiteur : il ne se connecte que s'il veut commander
+            <ButtonLink to="/connexion" variant="primary" icon={LogIn} className={styles.login}>
+              Se connecter
+            </ButtonLink>
+          )}
         </div>
       </aside>
     </>

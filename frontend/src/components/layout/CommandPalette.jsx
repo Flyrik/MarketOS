@@ -28,7 +28,7 @@ function useCommands(onRun) {
       ...navItemsFor(claims).map((item) => ({ id: `nav-${item.to}`, group: 'Navigation', label: item.label, icon: item.icon, run: go(item.to) })),
       ...(can(claims, 'catalog.write') ? [{ id: 'new-product', group: 'Actions', label: 'Créer un produit', icon: PackagePlus, run: go('/catalogue?nouveau=1') }] : []),
       ...(can(claims, 'orders.create') ? [{ id: 'new-order', group: 'Actions', label: 'Nouvelle commande', icon: ShoppingCart, run: go('/commandes?nouvelle=1') }] : []),
-      { id: 'logout', group: 'Actions', label: 'Se déconnecter', icon: LogOut, run: () => onRun(() => logout()) },
+      ...(claims ? [{ id: 'logout', group: 'Actions', label: 'Se déconnecter', icon: LogOut, run: () => onRun(() => logout()) }] : []),
       { id: 'theme-light', group: 'Préférences', label: 'Thème clair', icon: Sun, run: () => onRun(() => setPreference('light')) },
       { id: 'theme-dark', group: 'Préférences', label: 'Thème sombre', icon: Moon, run: () => onRun(() => setPreference('dark')) },
       { id: 'theme-system', group: 'Préférences', label: 'Thème du système', icon: Monitor, run: () => onRun(() => setPreference('system')) },
