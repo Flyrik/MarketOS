@@ -1,0 +1,190 @@
+# Alertes Grafana chargées au démarrage (Alerting > Alert rules, dossier « Market alertes »).
+# Chaque règle : une requête Prometheus (A) et un seuil (C). Les expressions finissent par « or vector(0) » :
+# une métrique absente (service jamais appelé, job arrêté) compte comme 0 au lieu de « No data ».
+# shortcut: aucun point de contact (mail, Slack…) configuré ; les alertes se lisent dans Grafana.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Plateforme et Saga
+    folder: Market alertes
+    interval: 30s
+    rules:
+      - uid: market-kong-5xx
+        title: "Kong : trop d'erreurs serveur 5xx"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "sum(rate(kong_http_requests_total{code=~\"5..\"}[5m])) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: "Plus de 3 erreurs 5xx par minute à travers Kong"
+          description: "Un service répond en erreur : regarder le panneau « Requêtes par seconde, par service » puis docker compose logs <service>."
+          __dashboardUid__: market-plateforme
+          __panelId__: "3"
+        labels:
+          severity: warning
+      - uid: market-circuit-open
+        title: "orders : disjoncteur ouvert"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "max(orders_circuit_state) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [1.5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: "orders n'appelle plus inventory ou payment (5 échecs d'affilée)"
+          description: "Les nouvelles commandes sont annulées tout de suite (stock rendu). Vérifier le service en panne : docker compose ps."
+          __dashboardUid__: market-temps-reel
+          __panelId__: "23"
+        labels:
+          severity: critical
+      - uid: market-payment-unknown
+        title: "Saga : paiement incertain à vérifier"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "sum(increase(orders_saga_steps_total{step=\"payment_unknown\"}[15m])) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: "payment n'a pas répondu à temps : commande pending avec du stock réservé"
+          description: "Le client a peut-être été débité. Vérifier le paiement de la commande (logs orders : step payment_unknown) avant de rendre le stock."
+          __dashboardUid__: market-temps-reel
+          __panelId__: "20"
+        labels:
+          severity: warning
+  - orgId: 1
+    name: Temps réel
+    folder: Market alertes
+    interval: 30s
+    rules:
+      - uid: market-kafka-down
+        title: "Kafka injoignable"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "max(kafka_brokers) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Aucun broker Kafka joignable"
+          description: "Les changements de stock ne partent plus vers Spark (Debezium les garde et reprendra). docker compose ps kafka kafka-exporter."
+          __dashboardUid__: market-temps-reel
+          __panelId__: "3"
+        labels:
+          severity: critical
+      - uid: market-spark-down
+        title: "Spark Streaming arrêté"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "max(up{job=\"spark-streaming\"}) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Le job stock-streaming ne répond plus : plus d'alertes de stock en direct"
+          description: "docker compose --profile streaming up -d stock-streaming ; il reprend au checkpoint sans perdre de message."
+          __dashboardUid__: market-temps-reel
+          __panelId__: "8"
+        labels:
+          severity: critical
+      - uid: market-spark-lag
+        title: "Spark Streaming en retard sur Kafka"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: "max(market_stream_offsets_behind_latest) or vector(0)"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [1000] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: "Plus de 1000 changements de stock en attente dans Kafka"
+          description: "Les alertes à l'écran arrivent en retard. Regarder la durée des micro-batchs (doit rester sous 2 s)."
+          __dashboardUid__: market-temps-reel
+          __panelId__: "9"
+        labels:
+          severity: warning

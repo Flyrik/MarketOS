@@ -15,6 +15,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.streaming import StreamingQueryListener
 from pyspark.sql.types import IntegerType, StructField, StructType, TimestampType
 
+from . import metrics
 from .events import parse_changes
 from .transforms import deduplicate, movements_by_window, stock_alerts
 
@@ -42,25 +43,29 @@ def log(event, **fields):
 
 
 class ProgressLogger(StreamingQueryListener):
-    """Une ligne JSON par micro-batch non vide : débit et retard sur Kafka (messages pas encore lus)."""
+    """Une ligne JSON par micro-batch non vide (débit et retard sur Kafka), et les mêmes chiffres pour Prometheus."""
 
     def onQueryStarted(self, event):
+        metrics.query_started(event.id, event.name)
         log("query_started", query=event.name)
 
     def onQueryProgress(self, event):
         p = event.progress
+        source_metrics = p.sources[0].metrics if p.sources else {}
+        metrics.record_progress(p.name, p.numInputRows, p.processedRowsPerSecond,
+                                p.durationMs.get("triggerExecution"), source_metrics)
         if p.numInputRows == 0:
             return
-        metrics = p.sources[0].metrics if p.sources else {}
         log("batch", query=p.name, batch_id=p.batchId, rows=p.numInputRows,
             rows_per_second=round(p.processedRowsPerSecond or 0, 1),
             duration_ms=p.durationMs.get("triggerExecution"),
-            offsets_behind_latest=metrics.get("maxOffsetsBehindLatest"))
+            offsets_behind_latest=source_metrics.get("maxOffsetsBehindLatest"))
 
     def onQueryIdle(self, event):
-        pass
+        metrics.query_idle(event.id)
 
     def onQueryTerminated(self, event):
+        metrics.query_terminated(event.id)
         log("query_terminated", query_id=str(event.id), error=event.exception)
 
 
@@ -117,6 +122,7 @@ def write_alerts(settings):
             # Si Postgres ne répond pas, l'erreur arrête le job : Docker le relance et le micro-batch est rejoué.
             if rows:
                 save_alerts_to_postgres(rows)
+                metrics.record_alerts(row.level for row in rows)
             # txnAppId + txnVersion : si Spark rejoue ce micro-batch après une panne, Delta ne l'écrit pas deux fois
             (batch.write.format("delta").mode("append")
              .option("txnAppId", "stock-alerts").option("txnVersion", batch_id)

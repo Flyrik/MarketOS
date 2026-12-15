@@ -2,6 +2,7 @@
 import argparse
 import sys
 
+from . import metrics
 from .config import Settings, StreamError, build_spark, ensure_bucket
 from .job import TABLES, log, start
 
@@ -20,6 +21,8 @@ def main(argv=None):
         settings = Settings.from_env()
         if args.command == "run":
             ensure_bucket(settings)
+            # /metrics pour Prometheus (retard sur Kafka, débit, alertes) : voir stream/metrics.py
+            metrics.start_server(settings.metrics_port)
         spark = build_spark(settings)
         if args.command == "run":
             start(spark, settings)

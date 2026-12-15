@@ -414,7 +414,18 @@ services: #nos services (conteneurs) à lancer
       timeout: 10s
       retries: 10
 
-      
+
+  # Métriques de Kafka pour Prometheus (brokers, messages par topic) sur http://kafka-exporter:9308/metrics.
+  # Spark ne range pas ses offsets dans un consumer group : son retard sur Kafka vient de stock-streaming (port 9108).
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    container_name: market-kafka-exporter
+    restart: unless-stopped
+    command: ["--kafka.server=kafka:9092", "--topic.filter=^[^_].*"] # sans les topics internes (_connect_*, __consumer_offsets)
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   kafka-connect:
     image: quay.io/debezium/connect:2.7.3.Final
     container_name: market-kafka-connect
@@ -491,6 +502,7 @@ services: #nos services (conteneurs) à lancer
       PGDATABASE: market
       PGUSER: streaming_svc
       PGPASSWORD: ${STREAMING_DB_PASSWORD:?Define STREAMING_DB_PASSWORD in .env}
+      METRICS_PORT: 9108 # /metrics lu par Prometheus (retard sur Kafka, débit, alertes) ; pas ouvert sur la machine
     volumes:
       # le checkpoint (offsets Kafka déjà traités + état des fenêtres) survit au redémarrage du conteneur
       - stream_checkpoints:/checkpoints

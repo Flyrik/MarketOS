@@ -21,6 +21,7 @@ class Settings:
     low_stock_threshold: int
     trigger_seconds: int
     checkpoint_dir: str
+    metrics_port: int
     endpoint: str
     bucket: str
     region: str
@@ -36,6 +37,7 @@ class Settings:
             low_stock_threshold=int(os.environ.get("LOW_STOCK_THRESHOLD", "19")),  # sous 20, comme la page Stock
             trigger_seconds=int(os.environ.get("TRIGGER_SECONDS", "2")),  # 2 s : alerte à l'écran en moins de 5 s (slide Logistique)
             checkpoint_dir=os.environ.get("CHECKPOINT_DIR", "/checkpoints"),
+            metrics_port=int(os.environ.get("METRICS_PORT", "9108")),  # /metrics lu par Prometheus
             endpoint=os.environ.get("OBJECT_STORAGE_ENDPOINT", "http://localhost:9100"),
             bucket=os.environ.get("OBJECT_STORAGE_BUCKET", "market-data"),
             region=os.environ.get("OBJECT_STORAGE_REGION", "us-east-1"),

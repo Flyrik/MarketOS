@@ -1,3 +1,4 @@
+
 global:
   scrape_interval: 15s          # toutes les 15 s, Prometheus va lire les métriques
 
@@ -7,3 +8,19 @@ scrape_configs:
     static_configs:
       - targets: ['kong:8100']  # adresse de Kong DANS le réseau Docker
     # Prometheus lit http://kong:8100/metrics (le chemin /metrics est celui par défaut)
+
+  # Kafka : brokers et messages par topic (kafka-exporter lit Kafka pour nous)
+  - job_name: kafka
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  # Spark Structured Streaming : retard sur Kafka, débit, durée des micro-batchs, alertes levées.
+  # Le job est dans le profil « streaming » : tant qu'il n'est pas lancé, cette cible est « down » (up = 0)
+  - job_name: spark-streaming
+    static_configs:
+      - targets: ['stock-streaming:9108']
+
+  # orders : étapes de la Saga, compensations, état des disjoncteurs (GET /metrics, pas exposé par Kong)
+  - job_name: orders
+    static_configs:
+      - targets: ['orders:4002']
