@@ -345,7 +345,7 @@ data-engineering/ Kafka, Spark (batch : zones du Data Lake ; streaming), qualit�
 frontend/         tableau de bord React
 docs/             matrice des droits (rbac.md) et ADR
 aide/             notes d'architecture
-scripts/          sauvegarde / test de restauration, requêtes de démonstration (EXPLAIN)
+scripts/          sauvegarde / test de restauration, test de la Saga de bout en bout, requêtes de démonstration (EXPLAIN)
 ```
 
 ## Décisions d'architecture (ADR)
@@ -367,5 +367,5 @@ scripts/          sauvegarde / test de restauration, requêtes de démonstration
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (5xx, disjoncteur, paiement incertain) | — |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
-| Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request | tests de la Saga de bout en bout |
+| Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request ; tests de la Saga de bout en bout (7 scénarios en CI avec de vrais appels HTTP, et [scripts/saga-e2e.mjs](scripts/saga-e2e.mjs) sur la vraie plateforme, panne de payment comprise) | — |
 | Bonus | double authentification (TOTP) | prédiction |
