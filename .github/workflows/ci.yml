@@ -17,6 +17,7 @@ jobs:
       fail-fast: false # un service en échec n'empêche pas de voir le résultat des autres
       matrix:
         package:
+          - services/auth-service
           - services/catalog
           - services/inventory
           - services/order-service
