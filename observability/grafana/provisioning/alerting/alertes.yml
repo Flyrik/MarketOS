@@ -9,6 +9,36 @@ groups:
     folder: Market alertes
     interval: 30s
     rules:
+      - uid: market-service-degraded
+        title: "Service dégradé"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # une série par service (label job) : Grafana crée une alerte par service qui tombe
+              expr: "up{job=~\"auth|catalog|inventory|orders|payment\"}"
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 30s
+        annotations:
+          summary: "Le service {{ $labels.job }} ne répond plus à Prometheus : statut Dégradé"
+          description: "Prometheus n'arrive plus à lire /metrics de {{ $labels.job }} (arrêté ou planté). docker compose ps {{ $labels.job }} puis docker compose logs {{ $labels.job }}."
+          __dashboardUid__: market-plateforme
+          __panelId__: "9"
+        labels:
+          severity: critical
       - uid: market-kong-5xx
         title: "Kong : trop d'erreurs serveur 5xx"
         condition: C

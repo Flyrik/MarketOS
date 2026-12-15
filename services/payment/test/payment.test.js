@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import jwt from 'jsonwebtoken'
 import { createApp } from '../src/server.js'
+import * as httpMetrics from '../src/http-metrics.js'
 import { createPaymentService, LIMIT_CENTS } from '../src/services/payment-service.js'
 
 const JWT_SECRET = 'test-secret'
@@ -238,6 +239,20 @@ test('health check needs no token', async (t) => {
   const response = await fetch(`${baseUrl}/healthz`)
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { status: 'ok' })
+})
+
+test('GET /metrics needs no token and counts requests by code (not /healthz)', async (t) => {
+  httpMetrics.reset()
+  const baseUrl = await withServer(t, fakeService())
+  await fetch(`${baseUrl}/v1/payments/1`) // sans jeton → 401
+  await fetch(`${baseUrl}/healthz`) // sonde Docker : pas comptée
+  const response = await fetch(`${baseUrl}/metrics`)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type'), /^text\/plain/)
+  const body = await response.text()
+  assert.match(body, /^http_requests_total\{method="GET",code="401"\} 1$/m)
+  assert.match(body, /^http_request_duration_seconds_count 1$/m)
+  assert.doesNotMatch(body, /code="200"/)
 })
 
 test('each access refusal is written to the logs', async (t) => {
