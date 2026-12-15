@@ -11,6 +11,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage.jsx'
 import { CatalogPage } from '../features/catalog/CatalogPage.jsx'
 import { InventoryPage } from '../features/inventory/InventoryPage.jsx'
 import { OrdersPage } from '../features/orders/OrdersPage.jsx'
+import { LogisticsPage } from '../features/logistics/LogisticsPage.jsx'
 import { StatusPage } from '../features/status/StatusPage.jsx'
 import { NotFoundPage, RouteErrorPage } from '../features/errors/ErrorPages.jsx'
 
@@ -75,6 +76,14 @@ const router = createBrowserRouter([
                 element: (
                   <RequirePermission permission="orders.read">
                     <OrdersPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'logistique',
+                element: (
+                  <RequirePermission permission="warehouses.read">
+                    <LogisticsPage />
                   </RequirePermission>
                 ),
               },
