@@ -122,17 +122,42 @@ docker compose exec -T mongodb sh -c 'mongorestore -u market -p "$MONGO_INITDB_R
 
 ## Architecture
 
+Vue d'ensemble, des consommateurs (en haut) jusqu'au Data Lake (en bas) :
+
 ```
-Frontend (React, :5173)
-     │  REST / GraphQL + JWT
-     ▼
-Kong — API gateway (:8000)        vérifie le JWT (401), limite les appels (429)
-     │
-     ├── /v1/auth                → auth       (PostgreSQL, schéma auth)
-     ├── /v1/orders, /v1/customers → orders   (PostgreSQL, schéma orders)
-     ├── /v1/stock, /v1/warehouses → inventory (PostgreSQL, schéma inventory)
-     └── /graphql                → catalog    (MongoDB)
-                                   chaque service vérifie le rôle (403)
+═══ CONSOMMATEURS ══════════════════════════════════════════════════════════════════
+ Front React (:5173) : visiteur (catalogue), client, admin, catalogue, analyste, logistique
+        │ REST / GraphQL + JWT                                 ▲ alertes relues toutes les 2 s
+        ▼                                                      │
+═══ SERVICES ET API ════════════════════════════════════════════════════════════════
+ Kong (:8000) : vérifie le JWT (401), 100 appels/min par IP (429)
+   ├── /v1/auth                   → auth
+   ├── /v1/orders, /v1/customers  → orders ──┬─▶ inventory : réserver, confirmer, rendre le stock
+   │                                         └─▶ payment   : interne, sans route Kong     (Saga)
+   ├── /v1/stock, /v1/warehouses  → inventory
+   └── /graphql                   → catalog
+ Chaque service vérifie le rôle (403) et écrit chaque refus dans ses logs.
+        │
+        ▼
+═══ STOCKAGE OPÉRATIONNEL ══════════════════════════════════════════════════════════
+ PostgreSQL : schémas auth, orders, inventory, payments (un compte *_svc par service)
+ MongoDB    : catalogue produits (attributs différents selon la catégorie)
+        │                                        │
+        │ BATCH, lancé à la main                 │ STREAMING, en continu (CDC)
+        ▼                                        ▼
+═══ INGESTION ══════════════════════════════════════════════════════════════════════
+ raw-ingestion (Node)                    Debezium lit le journal (WAL) de PostgreSQL
+ copie inventory + catalogue             → Kafka : market.inventory.stock, market.orders.orders
+        │                                → Spark Structured Streaming (toutes les 2 s)
+        │                                        │      └─▶ inventory.stock_alerts → GET /v1/stock/alerts
+        ▼                                        ▼
+═══ DATA LAKE : RustFS, bucket market-data, tables Delta ═══════════════════════════
+ raw → staging → curated → consumption           raw/streaming/*
+ (lake-transform, Spark, contrôle qualité)       consumption/order_status_daily
+
+═══ OBSERVABILITÉ (transverse) ═════════════════════════════════════════════════════
+ Prometheus (:9090) → Grafana (:3000) : métriques Kong, orders, Kafka, Spark + alertes
+ Jaeger (:16686) : le trajet de chaque requête dans les 5 services (OpenTelemetry)
 ```
 
 - **Kong est la seule entrée** : les ports des services ne sont pas ouverts sur
