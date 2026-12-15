@@ -2,6 +2,7 @@ const repo = require('../repositories/order-repository')
 const catalog = require('../clients/catalog-client')
 const inventory = require('../clients/inventory-client')
 const payment = require('../clients/payment-client')
+const metrics = require('../metrics')
 
 // Erreur « c'est la faute de la requête » : le controller la transforme en 400
 function invalid(message) {
@@ -17,9 +18,18 @@ function outOfStock(message) {
     return err
 }
 
-// Une ligne JSON par étape de la Saga : on suit une commande dans les logs (docker compose logs orders)
+// Une ligne JSON par étape de la Saga : on suit une commande dans les logs (docker compose logs orders),
+// et un compteur par étape pour Grafana (GET /metrics)
 function logSaga(orderId, step, detail = {}) {
     console.log(JSON.stringify({ time: new Date().toISOString(), saga: 'order', orderId, step, ...detail }))
+    metrics.sagaStep(step)
+}
+
+// Compensation : rendre le stock réservé. Un échec est journalisé (stock bloqué, à rendre à la main) sans casser la réponse.
+async function compensate(orderId, reservationId) {
+    metrics.compensation()
+    await inventory.release(reservationId)
+        .catch((err) => logSaga(orderId, 'release_failed', { error: err.message }))
 }
 
 async function getAll() {
@@ -117,8 +127,7 @@ async function createWithItems(customerId, items) {
         if (err.notSent) {
             // payment n'a JAMAIS reçu la demande (circuit ouvert, connexion refusée) : le client n'a pas payé,
             // on peut rendre le stock et annuler sans risque (compensation)
-            await inventory.release(reservation.reservationId)
-                .catch((e) => logSaga(order.id, 'release_failed', { error: e.message }))
+            await compensate(order.id, reservation.reservationId)
             await setStatus('cancelled')
             throw err
         }
@@ -136,8 +145,7 @@ async function createWithItems(customerId, items) {
     }
 
     // Compensation : paiement refusé → on rend le stock
-    await inventory.release(reservation.reservationId)
-        .catch((err) => logSaga(order.id, 'release_failed', { error: err.message })) // stock bloqué : à rendre à la main
+    await compensate(order.id, reservation.reservationId)
     return setStatus('payment_failed')
 }
 

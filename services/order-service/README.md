@@ -33,6 +33,7 @@ src/
 ├── services/                 règles métier (ex. : l'email vient du jeton)
 ├── repositories/             requêtes SQL
 ├── clients/                  appels aux autres services (catalog, auth, inventory, payment)
+├── metrics.js                compteurs Prometheus de la Saga et des disjoncteurs (GET /metrics)
 └── config/db.js              pool de connexions PostgreSQL
 ```
 
@@ -263,6 +264,22 @@ puis `closed`, et la commande est `paid`.
 ```
 
 Tests automatiques (sans Docker) : `npm test` dans `services/order-service`.
+
+## Métriques (Prometheus / Grafana)
+
+`GET /metrics` (réseau Docker seulement, Kong ne route pas ce chemin) publie au format Prometheus :
+
+| Métrique | Sens |
+|---|---|
+| `orders_saga_steps_total{step}` | une étape de la Saga : `created`, `reserved`, `paid`, `payment_failed`, `cancelled`, `payment_unknown`, `release_failed`, `confirm_failed` |
+| `orders_saga_compensations_total` | stock rendu par la Saga (paiement refusé ou jamais parti) |
+| `orders_circuit_state{service}` | disjoncteur vers `inventory` / `payment` : 0 fermé, 1 semi-ouvert, 2 ouvert |
+| `orders_service_call_failures_total{service}` | appels en échec après les 3 essais |
+| `orders_service_call_retries_total{service}` | nouveaux essais (retry) |
+
+Les compteurs repartent de zéro au redémarrage du conteneur (Prometheus le gère avec `increase()`).
+Dashboard « Market : temps réel » et alertes « disjoncteur ouvert » / « paiement incertain » : voir le
+[README principal](../../README.md#métriques-et-alertes-prometheus--grafana).
 
 ## Reste à faire
 

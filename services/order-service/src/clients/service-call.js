@@ -3,6 +3,7 @@
 // Réessayer est sans danger : chaque appel de la Saga porte une Idempotency-Key liée à la commande.
 const dns = require('node:dns').promises
 const auth = require('./auth-client')
+const metrics = require('../metrics')
 
 const TIMEOUT_MS = 3000 // on n'attend pas sans fin un service lent
 const DNS_TIMEOUT_MS = 1000 // trouver l'adresse d'un service Docker démarré prend quelques ms
@@ -18,12 +19,16 @@ const NOT_SENT_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']
 const breakers = new Map()
 
 function breakerFor(service) {
-  if (!breakers.has(service)) breakers.set(service, { state: 'closed', failures: 0, openedAt: 0 })
+  if (!breakers.has(service)) {
+    breakers.set(service, { state: 'closed', failures: 0, openedAt: 0 })
+    metrics.circuitState(service, 'closed') // le circuit apparaît dans Grafana dès le 1er appel
+  }
   return breakers.get(service)
 }
 
 function setState(service, breaker, state) {
   breaker.state = state
+  metrics.circuitState(service, state)
   // Une ligne JSON à chaque changement d'état : on voit le circuit s'ouvrir dans docker compose logs orders
   console.log(JSON.stringify({ time: new Date().toISOString(), circuit: service, state, failures: breaker.failures }))
 }
@@ -104,10 +109,12 @@ async function callService(service, url, options = {}) {
       if (err.code !== 'SERVICE_UNAVAILABLE') throw err // ex. auth injoignable : pas la panne de ce service
       allNotSent = allNotSent && err.notSent
       if (attempt < attempts) {
+        metrics.callRetried(service)
         await sleep(BACKOFF_MS * 2 ** (attempt - 1))
         continue
       }
       // Tous les essais ont raté : 1 échec de plus pour le disjoncteur
+      metrics.callFailed(service)
       breaker.failures += 1
       if (breaker.state === 'half_open' || breaker.failures >= FAILURE_THRESHOLD) {
         breaker.openedAt = Date.now()

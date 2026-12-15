@@ -5,6 +5,7 @@ const pool = require('./config/db')
 
 const controller = require('./controllers/order-controller')
 const role = require('./security/require-role')
+const metrics = require('./metrics')
 
 const port = process.env.PORT || 4002
 
@@ -21,6 +22,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/healthz') {
       await pool.query('SELECT 1') // si la base ne répond pas → catch → 500 → conteneur unhealthy
       return sendJson(res, 200, { status: 'ok' })
+    }
+
+    // GET /metrics → Saga et disjoncteurs pour Prometheus (réseau Docker seulement : Kong ne route pas /metrics)
+    if (req.method === 'GET' && url.pathname === '/metrics') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' })
+      return res.end(metrics.render())
     }
 
     // GET /v1/recommendations?productId=8 → « souvent achetés ensemble » (tous les rôles humains)
