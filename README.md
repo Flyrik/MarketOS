@@ -141,22 +141,28 @@ Kong — API gateway (:8000)        vérifie le JWT (401), limite les appels (42
   tables d'un autre. Les liens entre services (`product_id`, `order_id`,
   `user_id`) n'ont pas de clé étrangère, c'est le code qui les vérifie.
 
-**Temps réel (volet 4)** : les changements du stock partent vers Kafka sans
-toucher au code des services (CDC) :
+**Temps réel (volet 4)** : les changements du stock et du statut des commandes partent vers Kafka
+sans toucher au code des services (CDC) :
 
 ```
 UPDATE inventory.stock → journal PostgreSQL (WAL) → Debezium (Kafka Connect)
                        → topic Kafka market.inventory.stock → Spark Structured Streaming
+UPDATE orders.orders (statut : payée, expédiée, livrée…) → Debezium → topic market.orders.orders → Spark
+                       → Data Lake : raw/streaming/order_events, consumption/order_status_daily (livraisons par jour)
 ```
 
 Si Kafka Connect s'arrête, PostgreSQL garde les changements non lus et Kafka
 Connect reprend là où il s'était arrêté. Détails :
 [data-engineering/kafka/connectors/README.md](data-engineering/kafka/connectors/README.md).
 
-Spark Structured Streaming lit le topic toutes les 2 s. Il écrit des alertes de stock bas
+Spark Structured Streaming lit les deux topics toutes les 2 s. Il écrit des alertes de stock bas
 (`critique` sous 20 unités comme la page Stock, `rupture` à 0) et les mouvements par fenêtre de 30 s dans le Data Lake (Delta),
 en exactly-once grâce au checkpoint et à la déduplication sur le `lsn`. Le job est dans le
 profil `streaming` : `docker compose --profile streaming up -d --build stock-streaming`.
+Côté commandes, il garde chaque changement de statut (`raw/streaming/order_events`) et compte
+par jour les commandes payées, en préparation, expédiées, livrées (`consumption/order_status_daily`) :
+`docker compose run --rm stock-streaming show order_status`. Seuls l'id, le statut, le montant et la
+date partent dans Kafka, aucune donnée client.
 Détails : [data-engineering/spark/streaming/README.md](data-engineering/spark/streaming/README.md).
 
 **Alertes à l'écran** : Spark copie aussi chaque alerte dans la table Postgres
@@ -181,6 +187,8 @@ vide) : ajouter `STREAMING_DB_PASSWORD` dans `.env`, puis une seule fois :
 ```powershell
 docker compose up -d postgres   # le conteneur reçoit STREAMING_DB_PASSWORD
 docker compose exec -T postgres bash -c 'bash -s' < database/postgres/09-stock-alerts.sh
+docker compose exec -T postgres bash -c 'bash -s' < database/postgres/10-orders-cdc.sh   # livraisons
+docker compose up -d kafka-connect-init                                                  # 2e connecteur
 ```
 
 Plus de détails : [aide/architecture.md](aide/architecture.md).
@@ -364,8 +372,8 @@ scripts/          sauvegarde / test de restauration, test de la Saga de bout en 
 | Volet | Fait | Reste à faire |
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
-| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR | données de stock et de livraison par Kafka (volet 4), affichage dans l'onglet Logistique |
+| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR ; stock et livraisons arrivent aussi en continu par Kafka (Debezium → Spark → `raw/streaming/*`, `consumption/order_status_daily`) ; onglet **Logistique** du front (remplissage des entrepôts et alerte à 90 %, alertes en direct, suivi des expéditions payée → livrée) | — |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (5xx, disjoncteur, paiement incertain) | — |
-| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock`, enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
+| 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock` et chaque changement de statut d'une commande dans `market.orders.orders` (livraisons), enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request ; tests de la Saga de bout en bout (7 scénarios en CI avec de vrais appels HTTP, et [scripts/saga-e2e.mjs](scripts/saga-e2e.mjs) sur la vraie plateforme, panne de payment comprise) | — |
 | Bonus | double authentification (TOTP) | prédiction |

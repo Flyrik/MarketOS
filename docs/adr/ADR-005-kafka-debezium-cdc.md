@@ -29,6 +29,7 @@ Contraintes :
 - PostgreSQL : `wal_level=logical`, compte `debezium_svc` limité à la lecture du journal et de `inventory.stock`, publication restreinte à cette table, `REPLICA IDENTITY FULL` pour que `before` contienne l'ancienne quantité
 - Le mot de passe du connecteur est lu dans l'environnement (`${env:...}`), jamais écrit dans le dépôt
 - Le connecteur est enregistré automatiquement au démarrage (`kafka-connect-init`)
+- **Ajout (livraisons)** : un 2e connecteur suit `orders.orders` vers `market.orders.orders`, avec sa propre publication et son propre slot. Il ne publie que 4 colonnes (id, statut, montant, date) : aucune donnée client dans Kafka. La table étant partitionnée par mois, la publication utilise `publish_via_partition_root = true`. Pas de `REPLICA IDENTITY FULL` ici : seul le nouveau statut compte
 
 **CAP / BASE** : on accepte une cohérence à terme (le message arrive dans Kafka quelques millisecondes après la modification en base) en échange d'un pipeline qui reste disponible et ne perd rien. La base reste la source de vérité ; Kafka en est une copie à jour, presque immédiate.
 

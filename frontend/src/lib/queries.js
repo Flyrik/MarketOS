@@ -71,12 +71,14 @@ export function useWarehouses() {
   })
 }
 
-export function useStock() {
+/** options : réglages React Query en plus (ex. { refetchInterval } sur l'écran Logistique). */
+export function useStock(options = {}) {
   const allowed = usePermission('stock.read')
   const query = useQuery({
     queryKey: queryKeys.stock,
     queryFn: ({ signal }) => inventoryApi.listStock({}, { signal }),
     enabled: allowed,
+    ...options,
   })
   return { ...query, allowed }
 }
@@ -105,12 +107,13 @@ export const useSetStock = () => useInventoryMutation(inventoryApi.setStock)
 
 /* ----------------------------- Commandes ----------------------------- */
 
-export function useOrders() {
+export function useOrders(options = {}) {
   const allowed = usePermission('orders.read')
   return useQuery({
     queryKey: queryKeys.orders,
     queryFn: ({ signal }) => ordersApi.listOrders({ signal }),
     enabled: allowed,
+    ...options,
   })
 }
 
@@ -174,8 +177,8 @@ export function useServiceHealth() {
  * capacité) ; la liste complète, qui inclut les entrepôts vides, n'est
  * ajoutée que si le rôle peut la lire.
  */
-export function useInventoryOverview() {
-  const stock = useStock()
+export function useInventoryOverview(options = {}) {
+  const stock = useStock(options)
   const products = useAllProducts()
   const warehouses = useWarehouses()
 

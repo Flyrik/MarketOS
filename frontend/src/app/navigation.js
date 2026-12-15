@@ -1,4 +1,4 @@
-import { Activity,LayoutDashboard, Package, ShoppingCart, Warehouse } from 'lucide-react'
+import { Activity, LayoutDashboard, Package, ShoppingCart, Truck, Warehouse } from 'lucide-react'
 import { can } from '../lib/auth/permissions.js'
 
 /**
@@ -17,6 +17,7 @@ export const NAV_SECTIONS = [
       { to: '/catalogue', label: 'Catalogue', icon: Package },
       { to: '/stock', label: 'Stock', icon: Warehouse, permission: 'stock.read' },
       { to: '/commandes', label: 'Commandes', icon: ShoppingCart, permission: 'orders.read' },
+      { to: '/logistique', label: 'Logistique', icon: Truck, permission: 'warehouses.read' },
     ],
   },
   {

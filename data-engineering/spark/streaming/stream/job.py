@@ -1,28 +1,35 @@
-"""Le job : lit le topic Kafka en continu et alimente trois tables Delta.
+"""Le job : lit deux topics Kafka en continu et alimente cinq tables Delta.
 
+Stock (market.inventory.stock) :
   1. raw/streaming/inventory_stock_events   chaque message reçu, tel quel (zone raw du Data Lake)
   2. consumption/stock_alerts               une ligne par alerte de stock bas
   3. consumption/stock_movements_30s        unités sorties / entrées par fenêtre de 30 s
+Commandes (market.orders.orders) : les livraisons
+  4. raw/streaming/order_events             chaque changement de statut d'une commande
+  5. consumption/order_status_daily         commandes arrivées à chaque statut, par jour (expédiées, livrées…)
 
 Chaque requête a son checkpoint : après un arrêt, elle reprend au dernier offset Kafka traité,
 sans perdre ni écrire deux fois un message.
 """
 import json
 import os
+import re
 from datetime import datetime, timezone
 
 from pyspark.sql import functions as F
 from pyspark.sql.streaming import StreamingQueryListener
-from pyspark.sql.types import IntegerType, StructField, StructType, TimestampType
+from pyspark.sql.types import DateType, IntegerType, LongType, StringType, StructField, StructType, TimestampType
 
 from . import metrics
-from .events import parse_changes
-from .transforms import deduplicate, movements_by_window, stock_alerts
+from .events import parse_changes, parse_order_changes
+from .transforms import deduplicate, movements_by_window, order_status_by_day, stock_alerts
 
 TABLES = {
     "events": "raw/streaming/inventory_stock_events",
     "alerts": "consumption/stock_alerts",
     "movements": "consumption/stock_movements_30s",
+    "order_events": "raw/streaming/order_events",
+    "order_status": "consumption/order_status_daily",
 }
 
 MOVEMENTS_SCHEMA = StructType([
@@ -34,6 +41,13 @@ MOVEMENTS_SCHEMA = StructType([
     StructField("units_in", IntegerType()),
     StructField("events", IntegerType()),
     StructField("last_quantity", IntegerType()),
+])
+
+ORDER_STATUS_SCHEMA = StructType([
+    StructField("day", DateType()),
+    StructField("status", StringType()),
+    StructField("orders", IntegerType()),
+    StructField("total_cents", LongType()),
 ])
 
 
@@ -69,11 +83,13 @@ class ProgressLogger(StreamingQueryListener):
         log("query_terminated", query_id=str(event.id), error=event.exception)
 
 
-def read_kafka(spark, settings):
+def read_kafka(spark, settings, topic):
     return (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", settings.bootstrap_servers)
-        .option("subscribe", settings.topic)
+        # Motif (nom exact échappé) plutôt que "subscribe" : un topic pas encore créé (aucune commande n'a
+        # encore changé, ou Debezium n'a pas fini sa photo de départ) n'arrête pas le job, il est lu dès qu'il existe
+        .option("subscribePattern", re.escape(topic))
         .option("startingOffsets", "earliest")  # premier démarrage : on relit tout le topic
         .option("maxOffsetsPerTrigger", "10000")
         # si Kafka a déjà effacé des messages (rétention), on continue au lieu d'arrêter le job
@@ -134,17 +150,17 @@ def write_alerts(settings):
     return handle
 
 
-def write_movements(spark, settings):
+def write_merge(spark, settings, table, schema, keys):
+    """Table d'agrégats : mode "update", Spark envoie le total à jour des fenêtres qui ont bougé → on remplace la ligne."""
     from delta.tables import DeltaTable
 
-    path = settings.uri(TABLES["movements"])
-    DeltaTable.createIfNotExists(spark).location(path).addColumns(MOVEMENTS_SCHEMA).execute()
+    path = settings.uri(TABLES[table])
+    DeltaTable.createIfNotExists(spark).location(path).addColumns(schema).execute()
+    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
 
     def handle(batch, batch_id):
-        # mode "update" : Spark envoie le total à jour des fenêtres qui ont bougé → on remplace la ligne
         (DeltaTable.forPath(spark, path).alias("t")
-         .merge(batch.alias("s"), "t.window_start = s.window_start AND t.product_id = s.product_id "
-                                  "AND t.warehouse_id = s.warehouse_id")
+         .merge(batch.alias("s"), condition)
          .whenMatchedUpdateAll()
          .whenNotMatchedInsertAll()
          .execute())
@@ -154,7 +170,7 @@ def write_movements(spark, settings):
 
 def start(spark, settings):
     spark.streams.addListener(ProgressLogger())
-    changes = parse_changes(read_kafka(spark, settings))
+    changes = parse_changes(read_kafka(spark, settings, settings.topic))
     trigger = {"processingTime": f"{settings.trigger_seconds} seconds"}
     checkpoint = lambda name: os.path.join(settings.checkpoint_dir, name)  # noqa: E731
 
@@ -175,10 +191,28 @@ def start(spark, settings):
      .writeStream.queryName("stock-movements").outputMode("update")
      .option("checkpointLocation", checkpoint("movements"))
      .trigger(**trigger)
-     .foreachBatch(write_movements(spark, settings))
+     .foreachBatch(write_merge(spark, settings, "movements", MOVEMENTS_SCHEMA,
+                               ["window_start", "product_id", "warehouse_id"]))
      .start())
 
-    log("started", topic=settings.topic, bootstrap=settings.bootstrap_servers,
+    # Livraisons : statuts des commandes (connecteur orders-status). Le topic n'existe qu'après le 1er
+    # changement d'une commande : en attendant, la requête attend sans erreur.
+    orders = parse_order_changes(read_kafka(spark, settings, settings.orders_topic))
+
+    (orders.withColumn("ingested_at", F.current_timestamp())
+     .writeStream.queryName("order-events").format("delta").outputMode("append")
+     .option("checkpointLocation", checkpoint("order_events"))
+     .trigger(**trigger)
+     .start(settings.uri(TABLES["order_events"])))
+
+    (order_status_by_day(deduplicate(orders))
+     .writeStream.queryName("order-status-daily").outputMode("update")
+     .option("checkpointLocation", checkpoint("order_status"))
+     .trigger(**trigger)
+     .foreachBatch(write_merge(spark, settings, "order_status", ORDER_STATUS_SCHEMA, ["day", "status"]))
+     .start())
+
+    log("started", topics=[settings.topic, settings.orders_topic], bootstrap=settings.bootstrap_servers,
         threshold=settings.low_stock_threshold, tables=list(TABLES.values()))
     # si une requête s'arrête sur une erreur, le job s'arrête aussi (Docker le relance, reprise au checkpoint)
     spark.streams.awaitAnyTermination()

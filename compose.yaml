@@ -460,17 +460,24 @@ services: #nos services (conteneurs) à lancer
       retries: 20
       start_period: 20s
 
-  # Enregistre le connecteur Debezium au démarrage, puis s'arrête.
-  # Au lieu de taper à la main une commande curl pour enregistrer le connecteur Debezium, on le fait automatiquement au démarrage.
-  # Il va juste attendre que Kafka Connect soit prêt, puis envoyer la config du connecteur Debezium. ( depends_on avec condition: service_healthy )
+  # Enregistre les connecteurs Debezium au démarrage, puis s'arrête.
+  # Au lieu de taper à la main une commande curl par connecteur, on le fait automatiquement au démarrage.
+  # Il attend que Kafka Connect soit prêt, puis envoie chaque fichier de connectors/ (nom du connecteur = nom du fichier) :
+  # inventory-stock.json (stock) et orders-status.json (statut des commandes : livraisons).
   kafka-connect-init:
     image: curlimages/curl:8.11.1
     restart: "no"
     volumes:
       - ./data-engineering/kafka/connectors:/connectors:ro
-    command: ["-fsS", "-X", "PUT", "-H", "Content-Type: application/json",
-              "--data-binary", "@/connectors/inventory-stock.json",
-              "http://kafka-connect:8083/connectors/inventory-stock/config"]
+    command:
+      - sh
+      - -c
+      - >-
+        for f in /connectors/*.json; do
+        n=$$(basename "$$f" .json);
+        curl -fsS --output /dev/null -X PUT -H "Content-Type: application/json" --data-binary "@$$f"
+        "http://kafka-connect:8083/connectors/$$n/config" && echo "connecteur $$n enregistré" || exit 1;
+        done
     depends_on:
       kafka-connect:
         condition: service_healthy
@@ -492,6 +499,7 @@ services: #nos services (conteneurs) à lancer
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       STOCK_TOPIC: market.inventory.stock
+      ORDERS_TOPIC: market.orders.orders # statut des commandes (livraisons), connecteur orders-status
       LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-19} # ≤ 19 = sous 20 : même seuil « Critique » que la page Stock (frontend/src/lib/stock.js)
       OBJECT_STORAGE_ENDPOINT: http://rustfs:9000
       OBJECT_STORAGE_BUCKET: market-data
