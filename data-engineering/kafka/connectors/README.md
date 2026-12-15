@@ -1,4 +1,11 @@
-# Connecteur Debezium : stock → Kafka
+# Connecteurs Debezium : stock et commandes → Kafka
+
+| Fichier | Table suivie | Topic | Pour |
+|---|---|---|---|
+| `inventory-stock.json` | `inventory.stock` | `market.inventory.stock` | alertes de stock bas, mouvements |
+| `orders-status.json` | `orders.orders` (4 colonnes : id, statut, montant, date) | `market.orders.orders` | livraisons : statut des commandes dans le Data Lake |
+
+Les deux sont enregistrés au démarrage par `kafka-connect-init` (un connecteur par fichier `.json` de ce dossier).
 
 `inventory-stock.json` configure Debezium (CDC, *Change Data Capture*) : chaque
 modification de la table `inventory.stock` (PostgreSQL) est envoyée dans le
@@ -23,6 +30,28 @@ UPDATE stock → journal Postgres (WAL) → Debezium (Kafka Connect) → topic m
 | `table.include.list` | la table suivie |
 | `topic.prefix: market` | donne le nom du topic : `market.inventory.stock` |
 | `topic.creation.default.*` | crée le topic (1 partition, 1 copie : un seul serveur Kafka en local) |
+
+## Le connecteur des commandes (`orders-status.json`)
+
+Mêmes clés que ci-dessus, avec quelques différences :
+
+| Clé | Pourquoi |
+|---|---|
+| `publication.name: dbz_orders_publication`, `slot.name: dbz_orders_status` | une publication et un slot à lui, créés par [10-orders-cdc.sh](../../../database/postgres/10-orders-cdc.sh) |
+| `column.include.list` | seulement `id`, `status`, `total_cents`, `created_at` : aucune donnée client ne part dans Kafka |
+| `snapshot.mode: no_data` | pas de photo de départ des commandes : on suit les changements de statut à partir de maintenant |
+| `topic.prefix: market-orders` + `transforms.topic` (RegexRouter) | deux connecteurs ne peuvent pas avoir le même `topic.prefix` (nom de leurs métriques JMX) ; le RegexRouter renomme `market-orders.orders.orders` en `market.orders.orders` |
+
+`orders.orders` est partitionnée par mois : la publication a `publish_via_partition_root = true`, les
+changements de chaque morceau arrivent au nom de `orders.orders`. Pas de `REPLICA IDENTITY FULL` :
+le `before` est vide, chaque message donne le **nouveau** statut.
+
+Base créée avant ce connecteur (le script ne tourne tout seul que sur une base vide), une seule fois :
+
+```powershell
+docker compose exec -T postgres bash -c 'bash -s' < database/postgres/10-orders-cdc.sh
+docker compose up -d kafka-connect-init    # enregistre aussi orders-status
+```
 
 ## Enregistrer le connecteur
 

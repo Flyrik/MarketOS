@@ -1,12 +1,16 @@
-# Spark Structured Streaming : stock en temps réel
+# Spark Structured Streaming : stock et livraisons en temps réel
 
-Lit en continu le topic Kafka `market.inventory.stock` (changements de `inventory.stock` envoyés par Debezium, voir [ADR-005](../../../docs/adr/ADR-005-kafka-debezium-cdc.md)) et alimente trois tables Delta dans le bucket `market-data` :
+Lit en continu deux topics Kafka remplis par Debezium (voir [ADR-005](../../../docs/adr/ADR-005-kafka-debezium-cdc.md)) :
+`market.inventory.stock` (changements de `inventory.stock`) et `market.orders.orders` (statut des commandes :
+payée, en préparation, expédiée, livrée…). Il alimente cinq tables Delta dans le bucket `market-data` :
 
 | Table | Contenu |
 |---|---|
 | `raw/streaming/inventory_stock_events` | chaque message reçu, tel quel (+ topic, partition, offset, heure de réception) |
 | `consumption/stock_alerts` | une alerte quand le stock **baisse** jusqu'au seuil : `critique` si la quantité est ≤ `LOW_STOCK_THRESHOLD` (19 par défaut, soit sous 20 comme la page Stock), `rupture` à 0 |
 | `consumption/stock_movements_30s` | par produit, entrepôt et fenêtre fixe de 30 s : unités sorties, unités entrées, nombre de changements, dernière quantité |
+| `raw/streaming/order_events` | chaque changement d'une commande : id, nouveau statut, montant, date de commande (aucune donnée client) |
+| `consumption/order_status_daily` | par jour (UTC) et statut : nombre de commandes arrivées à ce statut et leur montant (expédiées, livrées…) |
 
 Choix et garanties : [ADR-006](../../../docs/adr/ADR-006-spark-structured-streaming.md).
 
@@ -15,7 +19,13 @@ PostgreSQL ─ Debezium ─▶ Kafka market.inventory.stock ─▶ Spark (micro-
                                                            ├─▶ raw/streaming/inventory_stock_events
                                                            ├─▶ consumption/stock_alerts        (+ log « ALERTE STOCK » + copie dans Postgres inventory.stock_alerts)
                                                            └─▶ consumption/stock_movements_30s
+PostgreSQL ─ Debezium ─▶ Kafka market.orders.orders ─▶ Spark
+                                                           ├─▶ raw/streaming/order_events
+                                                           └─▶ consumption/order_status_daily
 ```
+
+Le topic des commandes n'existe qu'après le premier changement d'une commande : le job s'y abonne par motif
+(`subscribePattern`), il attend sans erreur puis le lit dès qu'il apparaît.
 
 ## Lancer
 
@@ -42,6 +52,8 @@ docker compose run --rm stock-streaming count
 docker compose run --rm stock-streaming show alerts
 docker compose run --rm stock-streaming show movements --limit 10
 docker compose run --rm stock-streaming show events
+docker compose run --rm stock-streaming show order_status   # livraisons par jour et statut
+docker compose run --rm stock-streaming show order_events
 ```
 
 ## Garanties
@@ -55,7 +67,8 @@ docker compose run --rm stock-streaming show events
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9094` (`kafka:9092` dans compose) | serveur Kafka |
-| `STOCK_TOPIC` | `market.inventory.stock` | topic lu |
+| `STOCK_TOPIC` | `market.inventory.stock` | topic du stock |
+| `ORDERS_TOPIC` | `market.orders.orders` | topic du statut des commandes (livraisons) |
 | `LOW_STOCK_THRESHOLD` | `19` | seuil de l'alerte `critique` |
 | `TRIGGER_SECONDS` | `2` | un micro-batch toutes les N secondes |
 | `CHECKPOINT_DIR` | `/checkpoints` | dossier des checkpoints |
@@ -94,15 +107,16 @@ Les tests lisent de faux messages Debezium (avec ou sans enveloppe `schema/paylo
 - les niveaux d'alerte ;
 - la déduplication ;
 - les fenêtres de 30 s ;
-- les métriques Prometheus (retard, débit, alertes comptées par niveau).
+- les métriques Prometheus (retard, débit, alertes comptées par niveau) ;
+- les livraisons : lecture des messages de commandes, comptes par jour et statut, doublon ignoré.
 
 ## Fichiers
 
 ```
 stream/config.py      variables d'environnement, session Spark (Kafka + Delta + S3A), création du bucket
-stream/events.py      message Debezium → une ligne par changement (event_id, quantités, sorties / entrées)
-stream/transforms.py  déduplication, alertes, fenêtres de 30 s
-stream/job.py         les trois requêtes, leurs checkpoints, les logs JSON
+stream/events.py      message Debezium → une ligne par changement (stock : quantités, sorties / entrées ; commandes : statut)
+stream/transforms.py  déduplication, alertes, fenêtres de 30 s, statuts des commandes par jour
+stream/job.py         les cinq requêtes, leurs checkpoints, les logs JSON
 stream/metrics.py     métriques Prometheus (retard sur Kafka, débit, alertes)
 stream/cli.py         run | show TABLE | count
 ```

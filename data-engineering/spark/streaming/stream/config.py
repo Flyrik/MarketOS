@@ -18,6 +18,7 @@ def _required(name):
 class Settings:
     bootstrap_servers: str
     topic: str
+    orders_topic: str
     low_stock_threshold: int
     trigger_seconds: int
     checkpoint_dir: str
@@ -33,6 +34,7 @@ class Settings:
         return cls(
             bootstrap_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9094"),
             topic=os.environ.get("STOCK_TOPIC", "market.inventory.stock"),
+            orders_topic=os.environ.get("ORDERS_TOPIC", "market.orders.orders"),
             # en dessous ou égal à ce nombre d'unités, une baisse du stock déclenche une alerte
             low_stock_threshold=int(os.environ.get("LOW_STOCK_THRESHOLD", "19")),  # sous 20, comme la page Stock
             trigger_seconds=int(os.environ.get("TRIGGER_SECONDS", "2")),  # 2 s : alerte à l'écran en moins de 5 s (slide Logistique)

@@ -27,9 +27,10 @@ def main(argv=None):
         if args.command == "run":
             start(spark, settings)
         elif args.command == "show":
-            order = {"events": "lsn", "alerts": "event_time", "movements": "window_start"}[args.table]
+            order = {"events": "lsn", "alerts": "event_time", "movements": "window_start",
+                     "order_events": "lsn", "order_status": "day"}[args.table]
             df = spark.read.format("delta").load(settings.uri(TABLES[args.table]))
-            if args.table == "events":
+            if args.table in ("events", "order_events"):
                 df = df.drop("raw_value")
             df.orderBy(df[order].desc()).show(args.limit, truncate=False)
         else:

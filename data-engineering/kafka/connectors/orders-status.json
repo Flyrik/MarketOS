@@ -1,0 +1,22 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "plugin.name": "pgoutput",
+  "publication.name": "dbz_orders_publication",
+  "publication.autocreate.mode": "disabled",
+  "slot.name": "dbz_orders_status",
+  "database.hostname": "postgres",
+  "database.port": "5432",
+  "database.dbname": "market",
+  "database.user": "debezium_svc",
+  "database.password": "${env:DEBEZIUM_DB_PASSWORD}",
+  "table.include.list": "orders.orders",
+  "column.include.list": "orders.orders.id,orders.orders.status,orders.orders.total_cents,orders.orders.created_at",
+  "snapshot.mode": "no_data",
+  "topic.prefix": "market-orders",
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "1",
+  "transforms": "topic",
+  "transforms.topic.type": "org.apache.kafka.connect.transforms.RegexRouter",
+  "transforms.topic.regex": "market-orders\\.(.*)",
+  "transforms.topic.replacement": "market.$1"
+}

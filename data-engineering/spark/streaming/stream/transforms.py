@@ -59,3 +59,25 @@ def movements_by_window(changes):
             "units_out", "units_in", "events", "last_quantity",
         )
     )
+
+
+DAY = "1 day"
+STATUS_OPS = ["c", "u"]  # une commande créée ou dont le statut change (un delete n'a pas de statut)
+
+
+def order_status_by_day(order_changes):
+    """Commandes arrivées à chaque statut, par jour (UTC) : payées, en préparation, expédiées, livrées…
+
+    shortcut: Debezium n'envoie pas l'ancien statut (REPLICA IDENTITY par défaut) ; une mise à jour qui
+    remet le même statut compte une 2e fois. Le service ne le fait pas (la Saga et l'écran avancent d'une étape).
+    """
+    return (
+        order_changes
+        .where(F.col("op").isin(STATUS_OPS) & F.col("status").isNotNull())
+        .groupBy(F.window("event_time", DAY), "status")
+        .agg(
+            F.count(F.lit(1)).cast("int").alias("orders"),
+            F.sum("total_cents").cast("long").alias("total_cents"),
+        )
+        .select(F.to_date(F.col("window.start")).alias("day"), "status", "orders", "total_cents")
+    )
