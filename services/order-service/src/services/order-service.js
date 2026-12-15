@@ -215,4 +215,72 @@ async function getRecommendations(productId, limit = 3) {
     return mergeRecommendations(productId, together, sameCategory, limit)
 }
 
-module.exports = { sortByBestSellers, mergeRecommendations, getRecommendations, buildSummary, getDashboardSummary, getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }
+// ── Prévision des ruptures de stock (bonus) ─────────────────────────────────
+// Rythme de vente = unités vendues / jours, sur 28 jours et sur 7 jours ; on garde le plus rapide des deux
+// (une accélération récente avance la rupture : mieux vaut prévenir trop tôt que trop tard).
+// Jours avant rupture = stock disponible (tous entrepôts) / rythme.
+const FORECAST = { longDays: 28, shortDays: 7, coverDays: 30, criticalDays: 7, warningDays: 14 }
+
+// Un site ouvert depuis moins longtemps que la fenêtre divise par son vrai historique (au moins 1 jour)
+function dailyRate(units, windowDays, historyDays) {
+    return units / Math.max(1, Math.min(windowDays, historyDays))
+}
+
+function forecastLevel(available, daysLeft) {
+    if (available === 0) return 'out_of_stock'
+    if (daysLeft === null) return 'no_sales'
+    if (daysLeft < FORECAST.criticalDays) return 'critical'
+    if (daysLeft < FORECAST.warningDays) return 'warning'
+    return 'ok'
+}
+
+// stock : lignes d'inventory (une par produit et entrepôt). sales : [{ productId, unitsLong, unitsShort }].
+// Fonction pure (testée sans base ni réseau).
+function buildStockForecast(stock, sales, historyDays, now = new Date()) {
+    const available = new Map()
+    for (const row of stock) available.set(row.productId, (available.get(row.productId) ?? 0) + row.availableQuantity)
+    const sold = new Map(sales.map((row) => [row.productId, row]))
+    for (const productId of sold.keys()) if (!available.has(productId)) available.set(productId, 0)
+
+    const items = [...available].map(([productId, quantity]) => {
+        const s = sold.get(productId) ?? { unitsLong: 0, unitsShort: 0 }
+        const rate = Math.max(
+            dailyRate(s.unitsLong, FORECAST.longDays, historyDays),
+            dailyRate(s.unitsShort, FORECAST.shortDays, historyDays))
+        const daysLeft = quantity === 0 ? 0 : rate > 0 ? Math.floor((quantity / rate) * 10) / 10 : null
+        const stockoutDate = daysLeft === null ? null
+            : new Date(now.getTime() + daysLeft * 86_400_000).toISOString().slice(0, 10)
+        return {
+            productId,
+            available: quantity,
+            unitsSold: s.unitsLong,
+            dailyRate: Math.round(rate * 100) / 100,
+            daysLeft,
+            stockoutDate,
+            // De quoi tenir coverDays jours au rythme actuel
+            suggestedReorder: Math.max(0, Math.ceil(rate * FORECAST.coverDays) - quantity),
+            level: forecastLevel(quantity, daysLeft),
+        }
+    })
+    // Les ruptures les plus proches d'abord, les produits sans vente à la fin
+    items.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.productId - b.productId)
+    return {
+        generatedAt: now.toISOString(),
+        historyDays: Math.round(historyDays * 10) / 10,
+        windowDays: FORECAST.longDays,
+        recentWindowDays: FORECAST.shortDays,
+        coverDays: FORECAST.coverDays,
+        items,
+    }
+}
+
+async function getStockForecast() {
+    const [stock, sales, historyDays] = await Promise.all([
+        inventory.getAllStock(),
+        repo.getUnitsSold(FORECAST.longDays, FORECAST.shortDays),
+        repo.getSalesHistoryDays(),
+    ])
+    return buildStockForecast(stock, sales, historyDays)
+}
+
+module.exports = { FORECAST, buildStockForecast, getStockForecast, sortByBestSellers, mergeRecommendations, getRecommendations, buildSummary, getDashboardSummary, getAll, getById, getByUserId, create, createWithItems, updateStatus , getByIdForUser, createProfile, getCustomerByUserId }

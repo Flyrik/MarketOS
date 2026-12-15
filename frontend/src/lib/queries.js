@@ -20,6 +20,7 @@ export const queryKeys = {
   orders: ['orders', 'list'],
   dashboard: ['orders', 'dashboard'], // sous ordersRoot : une nouvelle commande le rafraîchit
   recommendations: (productId) => ['orders', 'recommendations', productId],
+  stockForecast: ['orders', 'stock-forecast'], // sous ordersRoot : une commande change la prévision
   ordersRoot: ['orders'],
   health: (serviceId) => ['health', serviceId],
 }
@@ -134,6 +135,17 @@ export function useRecommendations(productId) {
     queryKey: queryKeys.recommendations(productId),
     queryFn: ({ signal }) => ordersApi.getRecommendations(productId, { signal }),
     enabled: Number.isInteger(productId),
+  })
+}
+
+/** Jours avant rupture par produit (service Commandes, stock lu dans inventory). */
+export function useStockForecast(options = {}) {
+  const allowed = usePermission('forecast.read')
+  return useQuery({
+    queryKey: queryKeys.stockForecast,
+    queryFn: ({ signal }) => ordersApi.getStockForecast({ signal }),
+    enabled: allowed,
+    ...options,
   })
 }
 

@@ -68,6 +68,7 @@ La matrice complète des droits est dans [docs/rbac.md](../../docs/rbac.md).
 | `POST /v1/orders` | admin, service_account, customer | Créer une commande : Saga réserver → payer (voir plus bas). Un customer commande pour sa propre fiche (409 s'il n'en a pas). |
 | `PUT /v1/orders/{id}` | admin, logistics, service_account | Changer le statut (`paid`, `shipped`, `cancelled`). |
 | `POST /v1/customers/me` | customer | Créer sa fiche client (une seule par compte). |
+| `GET /v1/forecast/stockouts` | admin, catalog_manager, analyst, logistics | Prévision des ruptures de stock (bonus, voir plus bas). |
 
 ### Le client et ses commandes
 
@@ -286,6 +287,29 @@ puis `closed`, et la commande est `paid`.
 ```
 
 Tests automatiques (sans Docker) : `npm test` dans `services/order-service`.
+
+## Prévision des ruptures de stock (bonus)
+
+`GET /v1/forecast/stockouts` dit, pour chaque produit, dans combien de jours il sera en rupture au
+rythme des ventes actuel. Affiché dans l'onglet **Logistique** du front (carte « Prévision des ruptures »).
+
+1. **Rythme de vente** : unités des commandes encaissées (`paid`, `preparing`, `shipped`, `delivered`)
+   par jour, calculé sur 28 jours et sur 7 jours. On garde **le plus rapide** des deux : si les ventes
+   accélèrent, la rupture arrive plus tôt, et mieux vaut prévenir trop tôt que trop tard.
+2. **Site récent** : s'il encaisse depuis moins de 28 jours, on divise par son vrai historique (au
+   moins 1 jour), pas par 28.
+3. **Jours avant rupture** = stock disponible de tous les entrepôts (lu dans inventory avec le compte
+   de service, comme la Saga) / rythme. Date estimée, et **quantité à commander** pour tenir 30 jours.
+4. **Niveau** : `out_of_stock` (déjà à 0), `critical` (moins de 7 jours), `warning` (moins de 14),
+   `ok`, `no_sales` (aucune vente récente : pas de prévision). Les ruptures les plus proches d'abord.
+
+```json
+{"productId":7,"available":33,"unitsSold":3,"dailyRate":3,"daysLeft":11,"stockoutDate":"2026-12-26","suggestedReorder":57,"level":"warning"}
+```
+
+Limites (choix assumés pour un bonus) : pas de saisonnalité ni de jours fériés, une moyenne et pas un
+modèle appris ; les commandes `pending` (paiement sans réponse) ne comptent pas. Si inventory ne répond
+pas : 503. Calcul testé sans base ni réseau dans `test/forecast.test.js`.
 
 ## Métriques (Prometheus / Grafana)
 

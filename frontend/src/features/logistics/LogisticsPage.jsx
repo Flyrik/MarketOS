@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/Feedba
 import { useToast } from '../../app/context.js'
 import { WarehouseUtilization } from '../inventory/StockWidgets.jsx'
 import { LiveAlertsCard } from '../inventory/LiveAlertsCard.jsx'
+import { StockForecastCard } from './StockForecastCard.jsx'
 import { ORDER_STATUS_META } from '../orders/orderStatus.js'
 import { FILL_ALERT, SHIPPING_STEPS } from './logistics.js'
 import layout from '../layout.module.css'
@@ -234,7 +235,7 @@ export function LogisticsPage() {
     <>
       <PageHeader
         title="Logistique"
-        description="Remplissage des entrepôts, alertes de stock en direct (Kafka → Spark Streaming) et expéditions. Actualisé toutes les 10 s."
+        description="Remplissage des entrepôts, alertes de stock en direct (Kafka → Spark Streaming), prévision des ruptures et expéditions. Actualisé toutes les 10 s."
         actions={
           <Button icon={RefreshCw} onClick={() => Promise.all([inventory.refetch(), orders.refetch()])} loading={orders.isFetching && !orders.isPending}>
             Actualiser
@@ -253,6 +254,8 @@ export function LogisticsPage() {
           <LiveAlertsCard products={products} limit={8} />
           <FillRateCard inventory={inventory} />
         </div>
+
+        <StockForecastCard products={products} />
 
         <ShipmentsCard orders={orders} byStatus={byStatus} />
 
