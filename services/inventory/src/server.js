@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { createPool } from './config/db.js'
 import { createInventoryController } from './controllers/inventory-controller.js'
 import { HttpError } from './exceptions/http-error.js'
+import * as httpMetrics from './http-metrics.js'
 import * as role from './security/require-role.js'
 import { createInventoryService } from './services/inventory-service.js'
 
@@ -28,8 +29,14 @@ export function createApp(service) {
 
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
+    httpMetrics.observe(req, res)
 
     try {
+      // GET /metrics → métriques HTTP pour Prometheus (réseau Docker seulement : Kong ne route pas /metrics)
+      if (req.method === 'GET' && url.pathname === '/metrics') {
+        return httpMetrics.send(res)
+      }
+
       // GET /healthz → santé du service (Docker), sans jeton, non exposé par Kong
       if (req.method === 'GET' && url.pathname === '/healthz') {
         return await controller.health(req, res)

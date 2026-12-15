@@ -5,6 +5,7 @@ import { createSchema, createYoga } from 'graphql-yoga'
 import { connect } from './config/db.js'
 import { createProductRepository } from './repositories/product-repository.js'
 import { createResolvers } from './resolvers/product-resolvers.js'
+import * as httpMetrics from './http-metrics.js'
 import { getUser } from './security/require-role.js'
 import { createProductService } from './services/product-service.js'
 
@@ -36,6 +37,13 @@ async function start() {
   const yoga = createApp({ catalog, sequences })
 
   const server = createServer(async (request, response) => {
+    httpMetrics.observe(request, response)
+
+    // GET /metrics → métriques HTTP pour Prometheus (réseau Docker seulement : Kong ne route que /graphql)
+    if (request.method === 'GET' && request.url === '/metrics') {
+      return httpMetrics.send(response)
+    }
+
     if (request.method === 'GET' && request.url === '/healthz') {
       try {
         await database.command({ ping: 1 })

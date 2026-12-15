@@ -6,6 +6,7 @@ const pool = require('./config/db')
 const controller = require('./controllers/order-controller')
 const role = require('./security/require-role')
 const metrics = require('./metrics')
+const httpMetrics = require('./http-metrics')
 
 const port = process.env.PORT || 4002
 
@@ -16,7 +17,8 @@ function sendJson(res, status, body) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
-  
+  httpMetrics.observe(req, res)
+
   try {
     // GET /healthz → santé du service pour Docker (le service tourne ET Postgres répond), non exposé par Kong
     if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -24,10 +26,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { status: 'ok' })
     }
 
-    // GET /metrics → Saga et disjoncteurs pour Prometheus (réseau Docker seulement : Kong ne route pas /metrics)
+    // GET /metrics → requêtes HTTP, Saga et disjoncteurs pour Prometheus (réseau Docker seulement : Kong ne route pas /metrics)
     if (req.method === 'GET' && url.pathname === '/metrics') {
       res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' })
-      return res.end(metrics.render())
+      return res.end(httpMetrics.render() + metrics.render())
     }
 
     // GET /v1/recommendations?productId=8 → « souvent achetés ensemble » (tous les rôles humains)

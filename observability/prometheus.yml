@@ -20,7 +20,25 @@ scrape_configs:
     static_configs:
       - targets: ['stock-streaming:9108']
 
-  # orders : étapes de la Saga, compensations, état des disjoncteurs (GET /metrics, pas exposé par Kong)
+  # orders : requêtes HTTP, étapes de la Saga, compensations, état des disjoncteurs (GET /metrics, pas exposé par Kong)
   - job_name: orders
     static_configs:
       - targets: ['orders:4002']
+
+  # Les 4 autres services : requêtes HTTP par code et temps de réponse (GET /metrics, pas exposé par Kong).
+  # Un service arrêté ne répond plus → up = 0 → « Dégradé » dans Grafana (Market : plateforme) et alerte « Service dégradé ».
+  - job_name: auth
+    static_configs:
+      - targets: ['auth:4003']
+
+  - job_name: catalog
+    static_configs:
+      - targets: ['catalog:4000']
+
+  - job_name: inventory
+    static_configs:
+      - targets: ['inventory:4001']
+
+  - job_name: payment
+    static_configs:
+      - targets: ['payment:4004']

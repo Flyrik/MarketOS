@@ -232,22 +232,25 @@ Plus de détails : [aide/architecture.md](aide/architecture.md).
 
 ### Métriques et alertes (Prometheus + Grafana)
 
-Prometheus lit 4 sources toutes les 15 s ([observability/prometheus.yml](observability/prometheus.yml)) :
+Prometheus lit 8 sources toutes les 15 s ([observability/prometheus.yml](observability/prometheus.yml)) :
 
 | Source | Ce qu'elle mesure |
 |---|---|
 | Kong (`kong:8100`) | requêtes, codes HTTP, refus 401/403, temps de réponse, par service |
 | kafka-exporter (`kafka-exporter:9308`) | brokers joignables, messages écrits dans chaque topic |
 | Spark Streaming (`stock-streaming:9108`) | retard sur Kafka, lignes par seconde, durée des micro-batchs, alertes de stock levées |
-| orders (`orders:4002/metrics`) | étapes de la Saga, compensations, état des disjoncteurs, échecs et retries vers inventory / payment |
+| orders (`orders:4002/metrics`) | requêtes HTTP et temps de réponse, étapes de la Saga, compensations, état des disjoncteurs, échecs et retries vers inventory / payment |
+| auth, catalog, inventory, payment (`<service>:<port>/metrics`) | requêtes HTTP par code (`http_requests_total`) et temps de réponse (`http_request_duration_seconds`), mesurés dans le service ([http-metrics.js](services/inventory/src/http-metrics.js)) |
 
 Spark ne range pas ses offsets Kafka dans un *consumer group* (ils sont dans son checkpoint) : le lag
 classique de Kafka ne le voit pas. Le job publie donc lui-même le retard qu'il mesure à chaque
 micro-batch (`maxOffsetsBehindLatest`), voir [stream/metrics.py](data-engineering/spark/streaming/stream/metrics.py).
 Aucune de ces adresses n'est ouverte sur la machine ni routée par Kong.
+Si Prometheus n'arrive plus à lire un service, il met `up{job="<service>"}` à 0 : c'est le statut **Dégradé**.
 
 Deux dashboards sont chargés au démarrage (dossier *Market*) :
-- **Market : plateforme** : trafic, sécurité, erreurs et temps de réponse vus par Kong ;
+- **Market : plateforme** : **état OK / Dégradé de chaque service** (auth, catalog, inventory, orders, payment),
+  puis trafic, sécurité, erreurs et temps de réponse, vus par Kong et mesurés dans chaque service ;
 - **Market : temps réel (Kafka, Spark, Saga)** : flux Kafka, retard et débit de Spark, issues de la
   Saga (payée, refusée, annulée, incertaine), compensations et disjoncteurs.
 
@@ -256,6 +259,7 @@ Deux dashboards sont chargés au démarrage (dossier *Market*) :
 
 | Alerte | Se déclenche quand |
 |---|---|
+| Service dégradé | Prometheus ne lit plus `/metrics` d'un service pendant 30 s (une alerte par service) |
 | Kong : trop d'erreurs serveur 5xx | plus de 0,05 erreur 5xx par seconde pendant 2 min |
 | orders : disjoncteur ouvert | orders n'appelle plus inventory ou payment (5 échecs d'affilée) |
 | Saga : paiement incertain à vérifier | payment n'a pas répondu à temps : commande `pending` avec stock réservé |
@@ -265,7 +269,10 @@ Deux dashboards sont chargés au démarrage (dossier *Market*) :
 
 Aucun point de contact (mail, Slack) n'est configuré : les alertes se lisent dans Grafana.
 
-**Démo** : `docker compose stop payment`, passer 5 commandes (503) → le disjoncteur s'ouvre
+**Démo « dégradé »** : `docker compose stop catalog` → la case *catalog* passe **Dégradé** (rouge) en 15 s
+et l'alerte « Service dégradé » passe en *Firing* en un peu plus d'une minute ; `docker compose start catalog` → OK.
+
+**Démo disjoncteur** : `docker compose stop payment`, passer 5 commandes (503) → le disjoncteur s'ouvre
 (panneau « État des disjoncteurs » en rouge) et l'alerte passe en *Firing* en moins d'une minute.
 `docker compose start payment` : 30 s plus tard, la commande suivante referme le circuit.
 
@@ -406,7 +413,7 @@ scripts/          sauvegarde / test de restauration, test de la Saga de bout en 
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
 | 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR ; stock et livraisons arrivent aussi en continu par Kafka (Debezium → Spark → `raw/streaming/*`, `consumption/order_status_daily`) ; onglet **Logistique** du front (remplissage des entrepôts et alerte à 90 %, alertes en direct, suivi des expéditions payée → livrée) | — |
-| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (5xx, disjoncteur, paiement incertain) | — |
+| 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (service dégradé, 5xx, disjoncteur, paiement incertain) | — |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock` et chaque changement de statut d'une commande dans `market.orders.orders` (livraisons), enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request ; tests de la Saga de bout en bout (7 scénarios en CI avec de vrais appels HTTP, et [scripts/saga-e2e.mjs](scripts/saga-e2e.mjs) sur la vraie plateforme, panne de payment comprise) | — |
 | Bonus | double authentification (TOTP) ; prévision des ruptures de stock (jours avant rupture, date, quantité à commander, onglet Logistique) | — |
