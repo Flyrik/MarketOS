@@ -152,4 +152,30 @@ async function getSalesCount(productIds) {
   return result.rows
 }
 
-module.exports = { getSalesCount, getBoughtTogether, getDaySummary, getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}
+// Prévision des ruptures : unités vendues (commandes encaissées) par produit sur les `longDays` derniers jours,
+// et sur les `shortDays` derniers. Le filtre sur created_at ne lit que les partitions de ces mois-là.
+async function getUnitsSold(longDays, shortDays) {
+  const result = await pool.query(
+    `SELECT item.product_id AS "productId",
+            sum(item.quantity)::int AS "unitsLong",
+            coalesce(sum(item.quantity) FILTER (WHERE o.created_at >= now() - make_interval(days => $2)), 0)::int AS "unitsShort"
+     FROM orders.order_items item
+     JOIN orders.orders o ON o.id = item.order_id
+     WHERE o.${PAID} AND o.created_at >= now() - make_interval(days => $1)
+     GROUP BY item.product_id`,
+    [longDays, shortDays]
+  )
+  return result.rows
+}
+
+// Depuis combien de jours le site encaisse des commandes (0 si aucune) : un site ouvert depuis 3 jours
+// ne doit pas diviser ses ventes par 28
+async function getSalesHistoryDays() {
+  const result = await pool.query(
+    `SELECT coalesce(extract(epoch FROM now() - min(created_at)) / 86400, 0)::float AS days
+     FROM orders.orders WHERE ${PAID}`
+  )
+  return result.rows[0].days
+}
+
+module.exports = { getUnitsSold, getSalesHistoryDays, getSalesCount, getBoughtTogether, getDaySummary, getAllOrders, getOrderById, getOrdersByUserId, getOrderByIdForUser, createOrder, createOrderWithItems, updateOrderStatus, createCustomer, getCustomerByUserId}

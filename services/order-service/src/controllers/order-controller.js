@@ -150,4 +150,16 @@ async function getRecommendations(req, res, url) {
   sendJson(res, 200, { data: await service.getRecommendations(productId) })
 }
 
-module.exports = { getRecommendations, getDashboardSummary, getAllOrders, getOrderById, createOrder , updateOrder, createProfile }
+// GET /v1/forecast/stockouts : jours avant rupture par produit (stock lu dans inventory)
+async function getStockForecast(req, res) {
+  try {
+    sendJson(res, 200, { data: await service.getStockForecast() })
+  } catch (err) {
+    if (err.code === 'SERVICE_UNAVAILABLE' || err.message === 'Auth unavailable' || err.message?.startsWith('inventory:')) {
+      return sendJson(res, 503, { error: 'Stock indisponible, réessayez dans un instant' })
+    }
+    throw err
+  }
+}
+
+module.exports = { getStockForecast, getRecommendations, getDashboardSummary, getAllOrders, getOrderById, createOrder , updateOrder, createProfile }

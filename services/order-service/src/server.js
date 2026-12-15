@@ -46,6 +46,14 @@ const server = http.createServer(async (req, res) => {
       return await controller.getDashboardSummary(req, res)
     }
 
+    // GET /v1/forecast/stockouts → prévision des ruptures (jours avant rupture par produit, bonus)
+    if (req.method === 'GET' && url.pathname === '/v1/forecast/stockouts') {
+      const user = role.requireRole(req, res, ['admin', 'catalog_manager', 'analyst', 'logistics'])
+      if (!user) return
+
+      return await controller.getStockForecast(req, res)
+    }
+
     // GET /v1/orders → toutes les commandes
     if (req.method === 'GET' && url.pathname === '/v1/orders') {
       const user = role.requireRole(req, res, ["admin", "analyst","logistics","customer","service_account"])

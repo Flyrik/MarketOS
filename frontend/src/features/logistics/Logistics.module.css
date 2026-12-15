@@ -98,3 +98,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Prévision : le bandeau d'information ne touche pas les bords de la carte (corps sans marge pour le tableau) */
+.forecastNotice {
+  margin: var(--space-4) var(--space-5) var(--space-2);
+}

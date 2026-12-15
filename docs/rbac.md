@@ -19,6 +19,7 @@
 | **COMMANDES** — `services/order-service` | | | | | | | |
 | `GET /v1/dashboard/summary` (Vue d'ensemble : chiffres du jour) | Jeton | L | L | L | L | — | — |
 | `GET /v1/recommendations?productId=` (souvent achetés ensemble, bonus) | Jeton | L | L | L | L | — | L |
+| `GET /v1/forecast/stockouts` (prévision des ruptures, bonus) | Jeton | L | L | L | L | — | — |
 | `GET /v1/orders` | Jeton | L | — | L | L | L | L (les siennes) ⁴ |
 | `GET /v1/orders/{id}` | Jeton | L | — | L | L | L | L (la sienne) ⁴ |
 | `POST /v1/orders` | Jeton | E | — | — | — | E | E (pour lui-même) ⁴ |

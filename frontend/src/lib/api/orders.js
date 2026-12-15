@@ -57,6 +57,12 @@ export async function getRecommendations(productId, { signal } = {}) {
   return data
 }
 
+/** Prévision des ruptures : { historyDays, windowDays, coverDays, items: [{ productId, available, dailyRate, daysLeft, stockoutDate, suggestedReorder, level }] }. */
+export async function getStockForecast({ signal } = {}) {
+  const { data } = await request(`${BASE}/forecast/stockouts`, { signal, service: SERVICE })
+  return data
+}
+
 /** Fiche client du compte connecté (rôle customer), obligatoire avant de commander. */
 export async function createCustomerProfile({ name, email }) {
   const { data } = await request(`${BASE}/customers/me`, {

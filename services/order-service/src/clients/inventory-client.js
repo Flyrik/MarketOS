@@ -37,4 +37,11 @@ async function finish(reservationId, action) {
 const confirm = (reservationId) => finish(reservationId, 'confirm')
 const release = (reservationId) => finish(reservationId, 'release')
 
-module.exports = { findWarehouse, reserve, confirm, release }
+// Tout le stock : [{ productId, warehouseId, availableQuantity, ... }] (prévision des ruptures)
+async function getAllStock() {
+  const { status, data } = await callService('inventory', `${INVENTORY_URL}/v1/stock`)
+  if (status !== 200) throw new Error(`inventory: lecture du stock refusée (${status})`)
+  return data
+}
+
+module.exports = { findWarehouse, reserve, confirm, release, getAllStock }

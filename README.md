@@ -308,6 +308,14 @@ Le `mfaToken` dure 5 minutes et ne donne accès à rien d'autre (Kong le refuse)
 Détails : contrat [openapi.yaml](services/auth-service/openapi.yaml) et note 9
 de la [matrice](docs/rbac.md).
 
+### Prévision des ruptures de stock (bonus)
+
+Onglet **Logistique**, carte « Prévision des ruptures » : pour chaque produit, le stock de tous les
+entrepôts divisé par le rythme de vente (28 derniers jours, ou 7 si les ventes accélèrent) donne le
+nombre de jours avant rupture, la date estimée et la quantité à commander pour tenir 30 jours.
+Calcul dans le service orders (`GET /v1/forecast/stockouts`, stock lu dans inventory) :
+détails et limites dans [services/order-service/README.md](services/order-service/README.md#prévision-des-ruptures-de-stock-bonus).
+
 ### Comptes de test
 
 Créés par [database/postgres/04-users.sh](database/postgres/04-users.sh). Ils
@@ -376,4 +384,4 @@ scripts/          sauvegarde / test de restauration, test de la Saga de bout en 
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (5xx, disjoncteur, paiement incertain) | — |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock` et chaque changement de statut d'une commande dans `market.orders.orders` (livraisons), enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request ; tests de la Saga de bout en bout (7 scénarios en CI avec de vrais appels HTTP, et [scripts/saga-e2e.mjs](scripts/saga-e2e.mjs) sur la vraie plateforme, panne de payment comprise) | — |
-| Bonus | double authentification (TOTP) | prédiction |
+| Bonus | double authentification (TOTP) ; prévision des ruptures de stock (jours avant rupture, date, quantité à commander, onglet Logistique) | — |
