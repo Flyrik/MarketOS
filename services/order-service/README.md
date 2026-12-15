@@ -142,6 +142,28 @@ Résultats attendus : `client@` voit ses 2 commandes, `admin@` les voit toutes,
 `client@` reçoit 404 sur `GET /v1/orders/1` (commande d'un autre client), et
 `catalogue@` reçoit 403 sur `GET /v1/orders`.
 
+### Tests de la Saga de bout en bout
+
+**Sans Docker (CI)** : [test/saga.test.js](test/saga.test.js) lance de faux catalog, inventory et
+payment en vrai HTTP ; orders les appelle avec son vrai code réseau (retry, disjoncteur,
+Idempotency-Key). Seules sa base et la connexion à auth sont simulées. 7 scénarios : paiement
+accepté, paiement refusé (compensation), stock insuffisant, stock parti entre la lecture et la
+réservation, réponse de réservation perdue (le retry ne retire pas le stock deux fois), payment
+injoignable (annulée, stock rendu), payment en erreur 500 (laissée en `pending`, stock gardé).
+
+```bash
+npm test
+```
+
+**Sur la vraie plateforme** (Kong → orders → catalog, inventory, payment, Postgres), à la racine :
+
+```bash
+node scripts/saga-e2e.mjs           # A payée, B refusée + stock rendu, C 409 sans rien créer
+node scripts/saga-e2e.mjs --panne   # + D : payment arrêté → 503, stock rendu, annulée ; puis relancé → payée
+```
+
+Chaque vérification affiche `OK` ou `ÉCHEC` ; code de sortie 1 si une vérification échoue.
+
 ## Saga de commande
 
 Une commande touche 3 services. `orders` les orchestre avec son compte
@@ -285,4 +307,3 @@ Dashboard « Market : temps réel » et alertes « disjoncteur ouvert » / « pa
 
 - Un job de réconciliation pour les commandes restées en `pending` après un
   paiement sans réponse.
-- Tests automatisés de la Saga complète.
