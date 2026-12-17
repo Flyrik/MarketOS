@@ -25,6 +25,7 @@ services: #nos services (conteneurs) à lancer
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Define AUTH_DB_PASSWORD in .env}
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Define DEBEZIUM_DB_PASSWORD in .env}
       STREAMING_DB_PASSWORD: ${STREAMING_DB_PASSWORD:?Define STREAMING_DB_PASSWORD in .env} # compte de Spark Streaming (09-stock-alerts.sh)
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:?Define LAKE_DB_PASSWORD in .env} # compte de raw-ingestion, lecture seule (11-lake-ingestion.sh)
       TEST_USERS_PASSWORD: ${TEST_USERS_PASSWORD:?Define TEST_USERS_PASSWORD in .env}
       SVC_ORDERS_PASSWORD: ${SVC_ORDERS_PASSWORD:?Define SVC_ORDERS_PASSWORD in .env} # compte technique svc-orders (04-users.sh)
 
@@ -96,8 +97,8 @@ services: #nos services (conteneurs) à lancer
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: market
-      DB_USER: inventory_svc
-      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Define INVENTORY_DB_PASSWORD in .env}
+      DB_USER: lake_ingest_svc # lecture seule : stock + clients (11-lake-ingestion.sh)
+      DB_PASSWORD: ${LAKE_DB_PASSWORD:?Define LAKE_DB_PASSWORD in .env}
       MONGO_HOST: mongodb
       MONGO_PORT: 27017
       MONGO_DATABASE: market_catalog

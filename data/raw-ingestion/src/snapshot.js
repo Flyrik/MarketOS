@@ -2,14 +2,18 @@ import { EJSON } from "bson";
 import { Readable } from "node:stream";
 import { Upload } from "@aws-sdk/lib-storage";
 
-export const INVENTORY_TABLES = [
-  { name: "warehouses", orderBy: ["id"] },
-  { name: "stock", orderBy: ["product_id", "warehouse_id"] },
-  { name: "reservations", orderBy: ["id"] },
+// Tables PostgreSQL copiées dans raw (compte lake_ingest_svc : lecture seule sur ces tables uniquement)
+export const POSTGRES_TABLES = [
+  { schema: "inventory", name: "warehouses", orderBy: ["id"] },
+  { schema: "inventory", name: "stock", orderBy: ["product_id", "warehouse_id"] },
+  { schema: "inventory", name: "reservations", orderBy: ["id"] },
   {
+    schema: "inventory",
     name: "reservation_items",
     orderBy: ["reservation_id", "product_id", "warehouse_id"],
   },
+  // email en clair dans raw : remplacé par un code dès staging (lake-transform)
+  { schema: "orders", name: "customers", orderBy: ["id"] },
 ];
 
 export function createRunId(date) {

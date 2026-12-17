@@ -10,7 +10,7 @@ import QueryStream from "pg-query-stream";
 import {
   createRunId,
   createSnapshotKey,
-  INVENTORY_TABLES,
+  POSTGRES_TABLES,
   serializeMongoRecord,
   serializePostgresRecord,
   uploadNdjson,
@@ -54,8 +54,8 @@ function createClients() {
     host: process.env.DB_HOST ?? "localhost",
     port: numericEnv("DB_PORT", 5432),
     database: process.env.DB_NAME ?? "market",
-    user: process.env.DB_USER ?? "inventory_svc",
-    password: requiredEnv("DB_PASSWORD", "INVENTORY_DB_PASSWORD"),
+    user: process.env.DB_USER ?? "lake_ingest_svc",
+    password: requiredEnv("DB_PASSWORD", "LAKE_DB_PASSWORD"),
     max: 1,
     connectionTimeoutMillis: 10000,
   });
@@ -92,7 +92,7 @@ async function ensureBucketExists(s3, bucket) {
   }
 }
 
-async function exportInventory({ s3, bucket, postgres, date, runId }) {
+async function exportPostgres({ s3, bucket, postgres, date, runId }) {
   const client = await postgres.connect();
   const exports = [];
   let transactionStarted = false;
@@ -101,13 +101,13 @@ async function exportInventory({ s3, bucket, postgres, date, runId }) {
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     transactionStarted = true;
 
-    for (const table of INVENTORY_TABLES) {
+    for (const table of POSTGRES_TABLES) {
       const orderBy = table.orderBy.map(quoteIdentifier).join(", ");
-      const query = `SELECT * FROM ${quoteIdentifier("inventory")}.${quoteIdentifier(table.name)} ORDER BY ${orderBy}`;
+      const query = `SELECT * FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} ORDER BY ${orderBy}`;
       const records = client.query(new QueryStream(query));
       const key = createSnapshotKey({
         source: "postgres",
-        namespace: "inventory",
+        namespace: table.schema,
         dataset: table.name,
         date,
         runId,
@@ -123,7 +123,7 @@ async function exportInventory({ s3, bucket, postgres, date, runId }) {
       exports.push({
         source: "postgres",
         database: process.env.DB_NAME ?? "market",
-        schema: "inventory",
+        schema: table.schema,
         dataset: table.name,
         key,
         recordCount,
@@ -140,7 +140,7 @@ async function exportInventory({ s3, bucket, postgres, date, runId }) {
       } catch (rollbackError) {
         throw new AggregateError(
           [error, rollbackError],
-          "Inventory export failed and its read-only transaction could not be rolled back",
+          "PostgreSQL export failed and its read-only transaction could not be rolled back",
         );
       }
     }
@@ -195,7 +195,7 @@ async function run() {
     await ensureBucketExists(s3, bucket);
     await mongo.connect();
 
-    const exports = await exportInventory({
+    const exports = await exportPostgres({
       s3,
       bucket,
       postgres,

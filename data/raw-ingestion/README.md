@@ -23,7 +23,9 @@ are never overwritten or deleted.
 
 - RustFS is available with the configured object-storage credentials. The job
   creates the `market-data` bucket if it does not exist.
-- PostgreSQL has the `inventory` schema and the `inventory_svc` read privileges.
+- PostgreSQL has the `lake_ingest_svc` account (read-only on the `inventory`
+  tables and `orders.customers`, created by `database/postgres/11-lake-ingestion.sh`).
+  The customer email is copied as is in raw and replaced by a code in staging.
 - MongoDB has the `catalog_svc` account with access to `market_catalog`.
 - The local `.env` contains the database and RustFS credentials.
 
