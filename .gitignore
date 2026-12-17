@@ -5,3 +5,7 @@ backups/
 # Python : fichiers compilés générés automatiquement
 __pycache__/
 *.pyc
+
+# fichiers temporaires de Word
+~$*
+~WRL*.tmp
