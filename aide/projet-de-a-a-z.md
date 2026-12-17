@@ -634,7 +634,7 @@ Chaque zone est calculée **uniquement depuis la précédente**.
 
 ### 12.4 Catalogue de données et time-travel
 
-- `_catalog/data_catalog.json` : chaque table avec sa zone, son format, son origine, son nombre de lignes, sa version Delta, la description de chaque colonne (définies dans `lake/tables.py`).
+- `_catalog/data_catalog.json` : chaque table avec sa zone, son format, son origine, son responsable (champ `owner`), sa date de mise à jour, son nombre de lignes, sa version Delta, la description de chaque colonne (définies dans `lake/tables.py`).
   Commande : `lake-transform catalog` (ou `--json`).
 - **Time-travel** : chaque écriture = une nouvelle version. `userMetadata` dit de quel lancement raw elle vient.
   - `history <table>` : les versions ;

@@ -54,7 +54,7 @@ Parquet seul n'a ni transactions ni historique des versions.
 - **Seuil qualité bloquant** : si un jeu est vide, ou si plus de 10 % de ses
   lignes sont rejetées, curated et consumption ne sont pas mis à jour.
 - **Catalogue de données** : un fichier JSON régénéré à chaque lancement
-  (`_catalog/data_catalog.json`). Il décrit chaque jeu : zone, origine,
+  (`_catalog/data_catalog.json`). Il décrit chaque jeu : zone, origine, responsable,
   colonnes, nombre de lignes et version Delta.
 - Le job Spark s'exécute en mode local dans un conteneur, lancé à la demande
   (`docker compose --profile data run --rm lake-transform`).

@@ -23,7 +23,8 @@ relit les tables Delta de staging, et consumption relit celles de curated.
 
 - `_quality/run_id=<id>.json` : le rapport qualité de chaque lancement ;
 - `_catalog/data_catalog.json` : le catalogue de données. Il décrit chaque jeu
-  (zone, format, origine, nombre de lignes, version Delta, colonnes avec leur
+  (zone, format, origine, responsable, date de mise à jour, nombre de lignes,
+  version Delta, colonnes avec leur
   description).
 
 ## Lancer

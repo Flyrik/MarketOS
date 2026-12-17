@@ -5,33 +5,38 @@ Regénéré à chaque lancement dans s3://market-data/_catalog/data_catalog.json
 """
 from datetime import datetime, timezone
 
-from .tables import TABLES
+from .tables import CATALOG_TEAM, STOCK_TEAM, TABLES
 
 CATALOG_KEY = "_catalog/data_catalog.json"
+UNKNOWN_OWNER = "Non attribué"
 
+# raw : source → (base d'origine, responsable). Une copie brute appartient à l'équipe du service source.
 RAW_SOURCES = {
-    "warehouses": "PostgreSQL market.inventory.warehouses",
-    "stock": "PostgreSQL market.inventory.stock",
-    "reservations": "PostgreSQL market.inventory.reservations",
-    "reservation_items": "PostgreSQL market.inventory.reservation_items",
-    "catalog": "MongoDB market_catalog.catalog",
+    "warehouses": ("PostgreSQL market.inventory.warehouses", STOCK_TEAM),
+    "stock": ("PostgreSQL market.inventory.stock", STOCK_TEAM),
+    "reservations": ("PostgreSQL market.inventory.reservations", STOCK_TEAM),
+    "reservation_items": ("PostgreSQL market.inventory.reservation_items", STOCK_TEAM),
+    "catalog": ("MongoDB market_catalog.catalog", CATALOG_TEAM),
 }
 
 
 def describe_raw(settings, manifest):
-    return [
-        {
+    entries = []
+    for export in manifest["exports"]:
+        # un jeu inconnu (ajouté dans raw-ingestion sans être déclaré ici) reste visible, marqué « Non attribué »
+        source, owner = RAW_SOURCES.get(export["dataset"], (export["source"], UNKNOWN_OWNER))
+        entries.append({
             "name": f"raw.{export['dataset']}",
             "zone": "raw",
             "format": "ndjson",
             "path": settings.uri(export["key"]),
             "description": "Copie complète de la source, telle quelle, une par lancement",
-            "source": [RAW_SOURCES.get(export["dataset"], export["source"])],
+            "source": [source],
+            "owner": owner,
             "rows": export["recordCount"],
             "updated_at": manifest["completedAt"],
-        }
-        for export in manifest["exports"]
-    ]
+        })
+    return entries
 
 
 def describe_delta(spark, settings, name, definition):
@@ -50,6 +55,7 @@ def describe_delta(spark, settings, name, definition):
         "path": path,
         "description": definition["description"],
         "source": definition["source"],
+        "owner": definition["owner"],
         "rows": df.count(),
         "version": last["version"],
         "updated_at": last["timestamp"].replace(tzinfo=timezone.utc).isoformat(),

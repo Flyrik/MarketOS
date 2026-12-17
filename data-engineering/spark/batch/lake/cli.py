@@ -38,6 +38,8 @@ def cmd_catalog(settings, args):
         print(f"\n{table['name']:<34} {table['zone']:<12} {table['format']:<7} {table['rows']:>6} lignes {version}")
         print(f"  {table['description']}")
         print(f"  source : {', '.join(table['source'])}")
+        # .get : un catalogue généré avant l'ajout du responsable n'a pas ce champ
+        print(f"  responsable : {table.get('owner', 'Non renseigné')} · mis à jour : {table['updated_at']}")
         for column in table.get("columns", []):
             print(f"    - {column['name']} ({column['type']}) : {column['description']}")
 

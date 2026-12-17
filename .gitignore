@@ -1,3 +1,7 @@
 .env
 node_modules/
 backups/
+
+# Python : fichiers compilés générés automatiquement
+__pycache__/
+*.pyc

@@ -3,6 +3,11 @@
 Sert à écrire les tables, à générer le catalogue de données et aux commandes de time-travel.
 """
 
+# Responsable de chaque jeu (exigence du catalogue : d'où il vient, qui en répond, quand il a changé)
+DATA_TEAM = "Équipe Data (job lake-transform)"
+STOCK_TEAM = "Équipe Stock (service inventory)"
+CATALOG_TEAM = "Équipe Catalogue (service catalog)"
+
 RUN_COLUMNS = {
     "run_id": "Lancement de raw-ingestion dont viennent les données",
     "snapshot_at": "Moment de la copie dans raw (début du lancement raw-ingestion)",
@@ -11,6 +16,7 @@ RUN_COLUMNS = {
 TABLES = {
     "staging.warehouses": {
         "zone": "staging",
+        "owner": DATA_TEAM,
         "path": "staging/inventory/warehouses",
         "description": "Entrepôts, typés et contrôlés",
         "source": ["raw.warehouses"],
@@ -23,6 +29,7 @@ TABLES = {
     },
     "staging.products": {
         "zone": "staging",
+        "owner": DATA_TEAM,
         "path": "staging/catalog/products",
         "description": "Produits du catalogue MongoDB, sans les types BSON",
         "source": ["raw.catalog"],
@@ -42,6 +49,7 @@ TABLES = {
     },
     "staging.stock": {
         "zone": "staging",
+        "owner": DATA_TEAM,
         "path": "staging/inventory/stock",
         "description": "Stock par produit et par entrepôt, liens vérifiés (entrepôt et produit existent)",
         "source": ["raw.stock", "staging.warehouses", "staging.products"],
@@ -54,6 +62,7 @@ TABLES = {
     },
     "staging.rejects": {
         "zone": "staging",
+        "owner": DATA_TEAM,
         "path": "staging/_rejects",
         "description": "Lignes refusées par le contrôle qualité, avec la raison. Jamais supprimées",
         "source": ["raw.warehouses", "raw.catalog", "raw.stock"],
@@ -67,6 +76,7 @@ TABLES = {
     },
     "curated.stock_enriched": {
         "zone": "curated",
+        "owner": DATA_TEAM,
         "path": "curated/stock_enriched",
         "description": "Stock avec le nom et la catégorie du produit, le nom de l'entrepôt et la valeur",
         "source": ["staging.stock", "staging.warehouses", "staging.products"],
@@ -85,6 +95,7 @@ TABLES = {
     },
     "consumption.warehouse_fill_rate": {
         "zone": "consumption",
+        "owner": DATA_TEAM,
         "path": "consumption/warehouse_fill_rate",
         "description": "Taux de remplissage de chaque entrepôt, pour l'onglet Logistique (alerte au-dessus de 90 %)",
         "source": ["curated.stock_enriched", "staging.warehouses"],
