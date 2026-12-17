@@ -23,13 +23,15 @@ Le cahier des charges impose Spark Structured Streaming. Debezium garantit « au
 
 ## Décision
 
-Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-streaming`) lit le topic et lance **trois requêtes**, chacune avec son checkpoint dans un volume Docker :
+Un job PySpark (`data-engineering/spark/streaming`, service compose `stock-streaming`) lit les deux topics et lance **cinq requêtes**, chacune avec son checkpoint dans un volume Docker. Les trois requêtes du stock :
 
 | Requête | Sortie (Delta, bucket `market-data`) | Garantie |
 |---|---|---|
 | `stock-events` | `raw/streaming/inventory_stock_events` : chaque message, tel quel, avec topic, partition et offset | Sink Delta + checkpoint : exactly-once (chaque offset écrit une seule fois) |
 | `stock-alerts` | `consumption/stock_alerts` : `critique` (quantité ≤ seuil, 19 par défaut : sous 20, le même seuil que la page Stock du front) ou `rupture` (0), seulement quand le stock **baisse** | `foreachBatch` avec écriture Delta idempotente (`txnAppId` + `txnVersion` = numéro du micro-batch) ; doublons Debezium écartés sur `event_id` |
 | `stock-movements` | `consumption/stock_movements_30s` : unités sorties / entrées, nombre de changements, dernière quantité, par produit, entrepôt et fenêtre fixe de 30 s | Mode `update` + `MERGE` sur (fenêtre, produit, entrepôt) : rejouer un micro-batch réécrit les mêmes valeurs ; doublons écartés sur `event_id` |
+
+Les deux autres suivent les commandes (topic `market.orders.orders`) : `raw/streaming/order_events` (chaque changement de statut) et `consumption/order_status_daily` (nombre et montant des commandes par jour et par statut).
 
 - **Identifiant d'un changement** : `event_id = lsn:produit:entrepôt`. Le `lsn` est la position du changement dans le journal PostgreSQL : un message renvoyé par Debezium a le même.
 - **Watermark de 1 minute** sur l'heure du changement en base (`source.ts_ms`). Il borne la mémoire de la déduplication et des fenêtres. Un changement qui arrive avec plus d'une minute de retard est ignoré dans les fenêtres, mais il reste dans la table raw.
