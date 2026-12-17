@@ -71,10 +71,19 @@ Il est servi sur http://localhost:5173.
 **5. Le Data Lake (à la demande) :**
 
 ```powershell
-docker compose --profile data run --rm raw-ingestion    # copie des bases dans la zone raw
+docker compose --profile data run --rm raw-ingestion    # copie des bases dans la zone raw (compte lake_ingest_svc)
 docker compose --profile data run --rm lake-transform   # staging → curated → consumption (Spark + Delta)
 ```
 
+Base déjà créée avant la copie des clients : ajouter `LAKE_DB_PASSWORD` et
+`LAKE_PSEUDONYM_KEY` dans `.env`, puis une seule fois :
+
+```powershell
+docker compose up -d postgres   # le conteneur reçoit LAKE_DB_PASSWORD
+docker compose exec -T postgres bash -c 'bash -s' < database/postgres/11-lake-ingestion.sh
+```
+
+L'email des clients est remplacé par un code dès la zone staging.
 Détails, time-travel et catalogue de données :
 [data-engineering/spark/batch/README.md](data-engineering/spark/batch/README.md).
 
@@ -412,7 +421,7 @@ scripts/          sauvegarde / test de restauration, test de la Saga de bout en 
 | Volet | Fait | Reste à faire |
 |---|---|---|
 | 1. Stockage | schémas et rôles par service, contraintes, index, commandes partitionnées par mois, ADR, sauvegarde + restauration testée (`scripts/`) | — |
-| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données, time-travel, ADR ; stock et livraisons arrivent aussi en continu par Kafka (Debezium → Spark → `raw/streaming/*`, `consumption/order_status_daily`) ; onglet **Logistique** du front (remplissage des entrepôts et alerte à 90 %, alertes en direct, suivi des expéditions payée → livrée) | — |
+| 2. Data Lake | 4 zones dans RustFS (raw NDJSON, puis Delta Lake avec Spark), contrôle qualité avec rejets, taux de remplissage et alerte à 90 %, catalogue de données (origine, responsable, date), time-travel, email client remplacé par un code dès staging, ADR ; stock et livraisons arrivent aussi en continu par Kafka (Debezium → Spark → `raw/streaming/*`, `consumption/order_status_daily`) ; onglet **Logistique** du front (remplissage des entrepôts et alerte à 90 %, alertes en direct, suivi des expéditions payée → livrée) | — |
 | 3. Microservices | 5 services (dont paiement : plafond 200 €, idempotence, une commande payée une seule fois), Kong (JWT, limite d'appels), rôles 401/403 dans chaque service, refresh token, contrats OpenAPI et GraphQL, Prometheus + Grafana, traces OpenTelemetry (Jaeger), Saga dans orders (réserver → payer → rendre le stock si refusé), timeout + retry + circuit breaker (démo dans le README d'orders), alertes Grafana (service dégradé, 5xx, disjoncteur, paiement incertain) | — |
 | 4. Temps réel | Kafka (KRaft) ; Debezium (CDC) envoie chaque changement de `inventory.stock` dans le topic `market.inventory.stock` et chaque changement de statut d'une commande dans `market.orders.orders` (livraisons), enregistré automatiquement au démarrage, reprise après panne testée ; Spark Structured Streaming (fenêtres de 30 s, watermark, checkpoint, exactly-once), alertes de stock bas dans le Data Lake et à l'écran (Vue d'ensemble, en général < 5 s), ADR, dashboard Grafana « temps réel » (messages Kafka, retard et débit de Spark, Saga) et alertes (Kafka, Spark arrêté ou en retard) | — |
 | Transverse | secrets dans `.env`, intégration continue ([.github/workflows/ci.yml](.github/workflows/ci.yml) : tests des services Node et des jobs Spark, lint + build du front, contrats OpenAPI, compose) à chaque push sur main et chaque pull request ; tests de la Saga de bout en bout (7 scénarios en CI avec de vrais appels HTTP, et [scripts/saga-e2e.mjs](scripts/saga-e2e.mjs) sur la vraie plateforme, panne de payment comprise) | — |

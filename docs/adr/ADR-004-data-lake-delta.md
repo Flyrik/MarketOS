@@ -40,14 +40,19 @@ Parquet seul n'a ni transactions ni historique des versions.
 
 ## Décision
 
-- **raw** : copie complète des tables `inventory.*` et de la collection
-  `catalog`, en NDJSON. Elle est écrite par `data/raw-ingestion` et n'est
+- **raw** : copie complète des tables `inventory.*`, de `orders.customers` et
+  de la collection `catalog`, en NDJSON, avec le compte `lake_ingest_svc`
+  (lecture seule sur ces tables uniquement). Elle est écrite par `data/raw-ingestion` et n'est
   jamais modifiée. Un manifeste est écrit en dernier, à la fin de chaque
   lancement.
 - **staging** : tables Delta, avec les données typées et contrôlées. Les lignes
   refusées vont dans `staging/_rejects`, avec la raison et la ligne d'origine.
   C'est ici que l'on vérifie que chaque `product_id` du stock existe dans le
   catalogue.
+- **Données personnelles** : dès staging, l'email client est remplacé par un
+  code HMAC-SHA256 avec une clé secrète (`LAKE_PSEUDONYM_KEY`) et le nom est
+  retiré. Les rejets des clients n'ont ni email ni nom. Seule la zone raw
+  contient l'email en clair.
 - **curated** : stock enrichi (produit, entrepôt, valeur).
 - **consumption** : taux de remplissage par entrepôt, alerte au-dessus de
   90 %.
@@ -64,6 +69,10 @@ Parquet seul n'a ni transactions ni historique des versions.
 - Le lake ne lit jamais directement les bases des services. Seul
   `raw-ingestion` les lit, en lecture seule. Les zones suivantes ne lisent que
   le lake.
+- Pseudonymiser plutôt qu'effacer : les analystes peuvent compter les clients
+  et relier leurs données d'un lancement à l'autre sans les identifier. Si la
+  clé fuit, on peut retrouver un email en le testant : elle se garde comme un
+  mot de passe, et la changer change tous les codes.
 - Le time-travel et la restauration sont disponibles sur toutes les tables
   Delta. Une restauration crée une nouvelle version, sans rien effacer.
 - Le catalogue est un simple fichier, pas un outil dédié (Hive Metastore, Unity

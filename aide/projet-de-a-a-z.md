@@ -227,7 +227,8 @@ stopper avant (`docker stop connect`), et le relancer après (`docker start conn
   `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`, `ORDERS_DB_PASSWORD`,
   `INVENTORY_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `AUTH_DB_PASSWORD`, `JWT_SECRET`,
   `TEST_USERS_PASSWORD`, `SVC_ORDERS_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`,
-  `DEBEZIUM_DB_PASSWORD`, `STREAMING_DB_PASSWORD`.
+  `DEBEZIUM_DB_PASSWORD`, `STREAMING_DB_PASSWORD`, `LAKE_DB_PASSWORD` (compte de raw-ingestion),
+  `LAKE_PSEUDONYM_KEY` (clé du code qui remplace l'email client dans le Data Lake).
 - **Un mot de passe par compte technique** : si l'un fuit, les autres restent sûrs.
 - `JWT_SECRET` est partagé entre auth (qui signe) et Kong + chaque service (qui vérifient).
   Dans `kong.yml`, il est écrit `${JWT_SECRET}` et remplacé au démarrage du conteneur.

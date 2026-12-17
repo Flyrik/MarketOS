@@ -7,6 +7,7 @@ Sert à écrire les tables, à générer le catalogue de données et aux command
 DATA_TEAM = "Équipe Data (job lake-transform)"
 STOCK_TEAM = "Équipe Stock (service inventory)"
 CATALOG_TEAM = "Équipe Catalogue (service catalog)"
+ORDERS_TEAM = "Équipe Commandes (service orders)"
 
 RUN_COLUMNS = {
     "run_id": "Lancement de raw-ingestion dont viennent les données",

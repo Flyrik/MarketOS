@@ -12,6 +12,7 @@ au-dessus de 90 %.
 |---|---|---|---|
 | raw | `raw/...` | NDJSON | Copie brute des bases, une par lancement de raw-ingestion, jamais modifiée |
 | staging | `staging/inventory/warehouses`, `staging/inventory/stock`, `staging/catalog/products` | Delta | Données typées et contrôlées |
+| staging | `staging/orders/customers` | Delta | Clients pseudonymisés : email remplacé par un code, sans le nom |
 | staging | `staging/_rejects` | Delta | Lignes refusées, avec la raison et la ligne d'origine, jamais supprimées |
 | curated | `curated/stock_enriched` | Delta | Stock avec le nom et la catégorie du produit, le nom de l'entrepôt et la valeur |
 | consumption | `consumption/warehouse_fill_rate` | Delta | Taux de remplissage par entrepôt, alerte, statut « Nominal » ou « Saturation proche » |
@@ -58,6 +59,7 @@ ALERTE : Entrepôt Paris est rempli à 92.7 % (seuil 90 %)
 | warehouses | `id_invalide`, `nom_vide`, `capacite_invalide` (absente ou ≤ 0), `doublon_id` |
 | products | `product_id_invalide`, `nom_vide`, `categorie_vide`, `prix_invalide` (< 0), `statut_inconnu` (ni active ni inactive), `doublon_product_id` |
 | stock | `product_id_invalide`, `warehouse_id_invalide`, `quantite_invalide` (< 0), `doublon_cle`, `entrepot_inconnu`, `produit_inconnu` |
+| customers | `id_invalide`, `email_invalide`, `doublon_id`, `doublon_email` |
 
 `produit_inconnu` vérifie que le `product_id` du stock (PostgreSQL) existe dans
 le catalogue (MongoDB). Il n'y a pas de clé étrangère entre les deux bases :
@@ -141,6 +143,25 @@ Les tests vérifient : la conversion du JSON étendu, chaque règle qualité, le
 liens entre stock, entrepôts et produits, le calcul du taux de remplissage
 (90 % pile ne déclenche pas d'alerte, 92 % oui, entrepôt vide à 0 %), et le
 seuil bloquant.
+
+## Données personnelles
+
+Le Data Lake copie les clients (`orders.customers`) pour pouvoir les compter
+sans savoir qui ils sont :
+
+- **raw** garde l'email en clair : c'est une copie fidèle de la base, lue
+  seulement par le job (clés S3 du `.env`).
+- **dès staging**, l'email est remplacé par un code HMAC-SHA256 calculé avec
+  une clé secrète (`LAKE_PSEUDONYM_KEY`, dans `.env`). Même email = même code,
+  mais on ne peut pas retrouver l'email sans la clé (un simple hash se
+  casserait en hachant une liste d'emails connus). Le nom n'est pas gardé.
+- les **rejets** des clients ne contiennent pas l'email ni le nom : leur ligne
+  d'origine est réécrite avec le code avant le contrôle.
+- la copie se fait avec le compte `lake_ingest_svc` (lecture seule, créé par
+  `database/postgres/11-lake-ingestion.sh`), pas avec le compte d'un service.
+
+Changer la clé change tous les codes : les codes de deux lancements faits avec
+des clés différentes ne se comparent plus.
 
 ## Limites connues
 

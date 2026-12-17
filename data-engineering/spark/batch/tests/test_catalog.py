@@ -17,6 +17,7 @@ def test_raw_responsable_du_service_source_et_jeu_inconnu_marque():
         "exports": [
             {"dataset": "stock", "source": "postgres", "key": "raw/stock.ndjson", "recordCount": 10},
             {"dataset": "catalog", "source": "mongodb", "key": "raw/catalog.ndjson", "recordCount": 10},
+            {"dataset": "customers", "source": "postgres", "key": "raw/customers.ndjson", "recordCount": 6},
             {"dataset": "nouveau", "source": "postgres", "key": "raw/nouveau.ndjson", "recordCount": 1},
         ],
     }
@@ -25,4 +26,5 @@ def test_raw_responsable_du_service_source_et_jeu_inconnu_marque():
 
     assert owners["raw.stock"] == "Équipe Stock (service inventory)"
     assert owners["raw.catalog"] == "Équipe Catalogue (service catalog)"
+    assert owners["raw.customers"] == "Équipe Commandes (service orders)"
     assert owners["raw.nouveau"] == UNKNOWN_OWNER

@@ -5,7 +5,7 @@ Regénéré à chaque lancement dans s3://market-data/_catalog/data_catalog.json
 """
 from datetime import datetime, timezone
 
-from .tables import CATALOG_TEAM, STOCK_TEAM, TABLES
+from .tables import CATALOG_TEAM, ORDERS_TEAM, STOCK_TEAM, TABLES
 
 CATALOG_KEY = "_catalog/data_catalog.json"
 UNKNOWN_OWNER = "Non attribué"
@@ -17,6 +17,8 @@ RAW_SOURCES = {
     "reservations": ("PostgreSQL market.inventory.reservations", STOCK_TEAM),
     "reservation_items": ("PostgreSQL market.inventory.reservation_items", STOCK_TEAM),
     "catalog": ("MongoDB market_catalog.catalog", CATALOG_TEAM),
+    # email en clair : seule la zone raw le contient, staging.customers n'a que son code
+    "customers": ("PostgreSQL market.orders.customers", ORDERS_TEAM),
 }
 
 
