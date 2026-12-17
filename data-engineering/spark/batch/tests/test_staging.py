@@ -1,6 +1,6 @@
 import json
 
-from lake.staging import stage_products, stage_stock, stage_warehouses
+from lake.staging import stage_customers, stage_products, stage_stock, stage_warehouses
 
 
 def product(product_id, **overrides):
@@ -112,3 +112,45 @@ def test_duplicate_stock_lines_are_rejected(spark, lines):
     result = stage_stock(lines(line, line), warehouses, products)
     assert result.valid.count() == 0
     assert result.report["rules"]["doublon_cle"] == 2
+
+
+# ---- clients : pseudonymisation de l'email dès staging ----
+
+KEY = "cle-de-test"
+
+
+def customer(customer_id, email, name="Jean Dupont", user_id=None):
+    return json.dumps({"id": customer_id, "name": name, "email": email, "user_id": user_id})
+
+
+def test_customers_email_replaced_by_a_code_and_name_dropped(lines):
+    result = stage_customers(lines(customer(1, "jean@example.com", user_id=7), customer(2, "marie@example.com")), KEY)
+    rows = sorted((row.asDict() for row in result.valid.collect()), key=lambda r: r["customer_id"])
+
+    assert [r["customer_id"] for r in rows] == [1, 2]
+    assert [r["has_account"] for r in rows] == [True, False]
+    assert set(rows[0]) == {"customer_id", "email_code", "has_account"}  # ni email, ni nom, ni user_id
+    assert len(rows[0]["email_code"]) == 64 and rows[0]["email_code"] != rows[1]["email_code"]
+    assert "jean" not in json.dumps(rows)
+
+
+def test_customers_same_email_same_code_but_another_key_gives_another_code(lines):
+    code = lambda email, key: stage_customers(lines(customer(1, email)), key).valid.first()["email_code"]
+
+    assert code(" Jean@Example.com ", KEY) == code("jean@example.com", KEY)  # majuscules et espaces ignorés
+    assert code("jean@example.com", "autre-cle") != code("jean@example.com", KEY)
+
+
+def test_customers_rejects_never_contain_email_or_name(lines):
+    result = stage_customers(lines(
+        customer(1, "pas-un-email", name="Jean Dupont"),
+        customer(2, "marie@example.com", name="Marie Martin"),
+        customer(3, "marie@example.com", name="Marie Bis"),
+    ), KEY)
+
+    assert result.report["rejected"] == 3
+    assert result.report["rules"]["email_invalide"] == 1
+    assert result.report["rules"]["doublon_email"] == 2
+    dump = json.dumps([row["raw_record"] for row in result.rejects.collect()])
+    for secret in ("pas-un-email", "marie@example.com", "Jean", "Marie"):
+        assert secret not in dump

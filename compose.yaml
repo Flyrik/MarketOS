@@ -127,6 +127,7 @@ services: #nos services (conteneurs) à lancer
       OBJECT_STORAGE_BUCKET: market-data
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Define OBJECT_STORAGE_ACCESS_KEY in .env}
       OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Define OBJECT_STORAGE_SECRET_KEY in .env}
+      LAKE_PSEUDONYM_KEY: ${LAKE_PSEUDONYM_KEY:?Define LAKE_PSEUDONYM_KEY in .env} # email client → code en staging (HMAC)
     depends_on:
       rustfs:
         condition: service_healthy

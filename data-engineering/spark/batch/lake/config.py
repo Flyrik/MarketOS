@@ -25,6 +25,7 @@ class Settings:
     access_key: str
     secret_key: str
     max_reject_rate: float
+    pseudonym_key: str
 
     @classmethod
     def from_env(cls):
@@ -36,6 +37,8 @@ class Settings:
             secret_key=_required("OBJECT_STORAGE_SECRET_KEY"),
             # au-delà de 10 % de lignes rejetées dans un jeu, on ne publie pas curated / consumption
             max_reject_rate=float(os.environ.get("QUALITY_MAX_REJECT_RATE", "0.10")),
+            # clé secrète de la pseudonymisation (email → code) : sans elle, on ne copie pas les clients
+            pseudonym_key=_required("LAKE_PSEUDONYM_KEY"),
         )
 
     def uri(self, key):

@@ -4,6 +4,9 @@ Chaque fonction reçoit les lignes NDJSON brutes (spark.read.text → colonne "v
 et renvoie un QualityResult : les lignes valides et les rejets avec leur raison.
 Les noms de colonnes restent ceux de la source (warehouses.id, stock.quantity…).
 """
+import hashlib
+import hmac
+
 from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 
@@ -118,4 +121,39 @@ def stage_stock(lines, warehouses, products):
         "produit_inconnu": F.col("product_id").isNotNull() & F.col("_product_known").isNull(),
     })
     result.valid = result.valid.select("product_id", "warehouse_id", "quantity")
+    return result
+
+
+def pseudonymize(key):
+    """email → code (HMAC-SHA256 avec une clé secrète). Même email = même code, mais impossible à retrouver
+    sans la clé : un simple hash se casserait en hachant une liste d'emails connus."""
+    def code(email):
+        return hmac.new(key.encode(), email.encode(), hashlib.sha256).hexdigest() if email else None
+    return F.udf(code, StringType())
+
+
+def stage_customers(lines, key):
+    """Clients : l'email est remplacé par un code dès ici, le nom n'est pas gardé (protection des données).
+
+    Même les rejets ne contiennent ni email ni nom : leur ligne d'origine est réécrite avec le code.
+    """
+    rows = _parse(lines, _as_strings("id", "name", "email", "user_id"))
+    email = F.lower(F.trim("email"))  # " Jean@X.com" et "jean@x.com" : même client, même code
+    rows = rows.select(
+        F.col("id").alias("_id_text"),
+        strict_int("id").alias("customer_id"),
+        F.when(email.rlike(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"), pseudonymize(key)(email)).alias("email_code"),
+        F.col("user_id").isNotNull().alias("has_account"),
+    )
+    # la ligne d'origine (avec email et nom en clair) est remplacée par sa version pseudonymisée
+    rows = rows.withColumn(RAW_COLUMN, F.to_json(F.struct(
+        F.col("_id_text").alias("id"), "email_code", "has_account")))
+
+    result = apply_rules(rows, "customers", {
+        "id_invalide": F.col("customer_id").isNull() | (F.col("customer_id") < 1),
+        "email_invalide": F.col("email_code").isNull(),
+        "doublon_id": is_duplicate("customer_id"),
+        "doublon_email": F.col("email_code").isNotNull() & is_duplicate("email_code"),
+    })
+    result.valid = result.valid.select("customer_id", "email_code", "has_account")
     return result

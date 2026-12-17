@@ -1,13 +1,14 @@
 """Le lancement complet : raw → staging (+ qualité) → curated → consumption → catalogue."""
 import json
 import re
+from functools import reduce
 
 from pyspark.sql import functions as F
 
 from .catalog import CATALOG_KEY, build_catalog
 from .config import LakeError, build_spark, s3_client
 from .quality import evaluate_gate
-from .staging import stage_products, stage_stock, stage_warehouses
+from .staging import stage_customers, stage_products, stage_stock, stage_warehouses
 from .tables import TABLES
 from .transforms import FILL_RATE_ALERT_PCT, build_stock_enriched, build_warehouse_fill_rate
 
@@ -79,6 +80,11 @@ def run(settings, raw_run_id=None):
     products = stage_products(spark.read.text(paths["catalog"]))
     stock = stage_stock(spark.read.text(paths["stock"]), warehouses.valid, products.valid)
     results = [warehouses, products, stock]
+    # clients : seulement si ce lancement raw les contient (les anciens lancements n'en ont pas)
+    customers = stage_customers(spark.read.text(paths["customers"]), settings.pseudonym_key) \
+        if "customers" in paths else None
+    if customers is not None:
+        results.append(customers)
 
     gate = evaluate_gate(results, settings.max_reject_rate)
     quality = {"run_id": run_id, **gate, "datasets": [r.report for r in results]}
@@ -86,7 +92,7 @@ def run(settings, raw_run_id=None):
         print(f"Qualité {report['dataset']} : {report['valid']} valides, {report['rejected']} rejetées"
               + "".join(f", {code}={n}" for code, n in report["rules"].items() if n))
 
-    rejects = results[0].rejects.unionByName(results[1].rejects).unionByName(results[2].rejects)
+    rejects = reduce(lambda a, b: a.unionByName(b), [r.rejects for r in results])
     # replaceWhere : relancer le même run remplace ses rejets au lieu de les doubler
     write_delta(
         rejects.select("*", F.lit(run_id).alias("run_id"), F.current_timestamp().alias("rejected_at")),
@@ -101,6 +107,8 @@ def run(settings, raw_run_id=None):
     write_delta(warehouses.valid.select("*", *run_columns), uri["staging.warehouses"])
     write_delta(products.valid.select("*", *run_columns), uri["staging.products"])
     write_delta(stock.valid.select("*", *run_columns), uri["staging.stock"])
+    if customers is not None:
+        write_delta(customers.valid.select("*", *run_columns), uri["staging.customers"])
 
     # ---- curated et consumption : relus depuis staging (chaque zone ne lit que la précédente) ----
     staged = {name: spark.read.format("delta").load(uri[f"staging.{name}"])
