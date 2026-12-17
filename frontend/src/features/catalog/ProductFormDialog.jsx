@@ -87,11 +87,11 @@ function ProductForm({ product, categories, onDone, onCancel, formId }) {
         </p>
       )}
       <Field label="Nom" required error={errors.name}>
-        <Input value={form.name} onChange={set('name')} placeholder="Ex. Filets de poulet fermier x2" autoFocus />
+        <Input value={form.name} onChange={set('name')} placeholder="Ex. RTX 4060 8 Go" autoFocus />
       </Field>
       <FormGrid>
         <Field label="Catégorie" required error={errors.category} hint="Choisissez une catégorie existante ou créez-en une.">
-          <Input value={form.category} onChange={set('category')} list={datalistId} placeholder="filets" />
+          <Input value={form.category} onChange={set('category')} list={datalistId} placeholder="gpu" />
         </Field>
         <Field label="Prix TTC" required error={errors.price}>
           <Input value={form.price} onChange={set('price')} inputMode="decimal" placeholder="0,00" suffix="EUR" />
@@ -112,12 +112,12 @@ function ProductForm({ product, categories, onDone, onCancel, formId }) {
         <Textarea value={form.description} onChange={set('description')} rows={3} />
       </Field>
       <Field label="Étiquettes" hint="Séparées par des virgules.">
-        <Input value={form.tags} onChange={set('tags')} placeholder="poulet, bio, fermier" />
+        <Input value={form.tags} onChange={set('tags')} placeholder="nvidia, gaming, 1440p" />
       </Field>
 
       <fieldset className={styles.attributes}>
         <legend className={styles.attributesLegend}>Attributs spécifiques</legend>
-        <p className={styles.attributesHint}>Propriétés propres à ce produit (weight_g, pieces, bio…). Les nombres et true/false sont typés automatiquement.</p>
+        <p className={styles.attributesHint}>Propriétés propres à ce produit (memory_type, power_w, chipset…). Les nombres et true/false sont typés automatiquement.</p>
         {form.attributes.map((row, index) => (
           <div key={index} className={styles.attributeRow}>
             <Input size="sm" aria-label={`Nom de l’attribut ${index + 1}`} placeholder="nom" value={row.key} onChange={(event) => setAttribute(index, 'key', event.target.value)} />
