@@ -1,6 +1,6 @@
 # ADR-004 — Data Lake : RustFS, 4 zones, Delta Lake et Spark
 
-**Statut** : Proposée
+**Statut** : Acceptée
 
 ## Contexte
 
