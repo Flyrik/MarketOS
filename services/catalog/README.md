@@ -70,7 +70,7 @@ Les tests n'effacent ni ne modifient les données MongoDB.
 
 ```graphql
 query {
-  products(search: "poulet") {
+  products(search: "ryzen") {
     productId
     name
     category
@@ -85,11 +85,11 @@ query {
 ```graphql
 mutation {
   createProduct(input: {
-    name: "Filets fermiers"
-    category: "filets"
-    priceCents: 1099
-    tags: ["poulet", "fermier"]
-    attributes: { pieces: 2, bio: true }
+    name: "SSD NVMe 2 To"
+    category: "ssd"
+    priceCents: 17900
+    tags: ["nvme", "stockage"]
+    attributes: { capacity_gb: 2000, interface: "NVMe PCIe 4.0" }
   }) {
     productId
     name

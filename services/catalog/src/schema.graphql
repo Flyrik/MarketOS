@@ -22,7 +22,7 @@ type Product {
   status: ProductStatus!
   tags: [String!]!
   description: String
-  "Champs propres à la catégorie (poids, nombre de pièces, marinade…)"
+  "Champs propres à la catégorie (socket, VRAM, capacité…)"
   attributes: JSON!
   indexedAt: String
 }

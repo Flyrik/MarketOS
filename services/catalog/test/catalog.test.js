@@ -83,19 +83,19 @@ function plain(value) {
 const existingProducts = [
   {
     product_id: 1,
-    name: 'Poulet fermier',
-    category: 'filets',
+    name: 'SSD NVMe 1 To',
+    category: 'ssd',
     price_cents: 899,
     status: 'active',
-    tags: ['bio'],
-    description: 'Filets frais',
-    attributes: { weight_g: 400 },
+    tags: ['nvme'],
+    description: 'SSD rapide',
+    attributes: { capacity_gb: 1000 },
     indexed_at: new Date('2026-01-01T00:00:00.000Z'),
   },
   {
     product_id: 2,
-    name: 'Poulet archive',
-    category: 'rotisserie',
+    name: 'Disque dur 2 To',
+    category: 'hdd',
     price_cents: 999,
     status: 'inactive',
     attributes: {},
@@ -106,7 +106,7 @@ test('lists products using category, status, and text filters', async () => {
   const api = createTestApi(existingProducts)
   const result = await api.execute(`
     query {
-      products(category: "filets", status: active, search: "frais") {
+      products(category: "ssd", status: active, search: "rapide") {
         productId
         name
         indexedAt
@@ -118,7 +118,7 @@ test('lists products using category, status, and text filters', async () => {
   assert.deepEqual(plain(result.data.products), [
     {
       productId: 1,
-      name: 'Poulet fermier',
+      name: 'SSD NVMe 1 To',
       indexedAt: '2026-01-01T00:00:00.000Z',
     },
   ])
@@ -142,19 +142,19 @@ test('creates a product with an assigned ID and indexing date', async () => {
     }`,
     {
       input: {
-        name: '  Poulet bio  ',
-        category: ' filets ',
+        name: '  SSD NVMe 2 To  ',
+        category: ' ssd ',
         priceCents: 1099,
-        tags: ['bio'],
-        attributes: { weight_g: 500 },
+        tags: ['nvme'],
+        attributes: { capacity_gb: 2000 },
       },
     },
   )
 
   assert.equal(result.errors, undefined)
   assert.equal(result.data.createProduct.productId, 3)
-  assert.equal(result.data.createProduct.name, 'Poulet bio')
-  assert.equal(result.data.createProduct.category, 'filets')
+  assert.equal(result.data.createProduct.name, 'SSD NVMe 2 To')
+  assert.equal(result.data.createProduct.category, 'ssd')
   assert.equal(result.data.createProduct.status, 'active')
   assert.ok(result.data.createProduct.indexedAt)
   assert.equal(api.products.length, 3)
@@ -162,10 +162,10 @@ test('creates a product with an assigned ID and indexing date', async () => {
 
 test('rejects invalid product values without writing a product', async (t) => {
   const invalidInputs = [
-    ['blank name', { name: ' ', category: 'filets', priceCents: 500, attributes: {} }],
+    ['blank name', { name: ' ', category: 'ssd', priceCents: 500, attributes: {} }],
     ['blank category', { name: 'Produit', category: ' ', priceCents: 500, attributes: {} }],
-    ['negative price', { name: 'Produit', category: 'filets', priceCents: -1, attributes: {} }],
-    ['non-object attributes', { name: 'Produit', category: 'filets', priceCents: 500, attributes: [] }],
+    ['negative price', { name: 'Produit', category: 'ssd', priceCents: -1, attributes: {} }],
+    ['non-object attributes', { name: 'Produit', category: 'ssd', priceCents: 500, attributes: [] }],
   ]
 
   for (const [label, input] of invalidInputs) {
@@ -197,7 +197,7 @@ test('updates only supplied fields and returns null for an unknown product', asy
   assert.equal(result.errors, undefined)
   assert.deepEqual(plain(result.data.updateProduct), {
     productId: 1,
-    name: 'Poulet fermier',
+    name: 'SSD NVMe 1 To',
     priceCents: 1200,
   })
 
@@ -231,7 +231,7 @@ test('rejects empty or invalid updates without modifying the product', async (t)
 
       assert.equal(result.errors?.[0].extensions.code, 'BAD_USER_INPUT')
       assert.equal(api.products[0].price_cents, 899)
-      assert.equal(api.products[0].name, 'Poulet fermier')
+      assert.equal(api.products[0].name, 'SSD NVMe 1 To')
     })
   }
 })
@@ -257,7 +257,7 @@ test('archives and deletes by marking products inactive without removing them', 
 // ---- Droits d'accès (docs/rbac.md) ----
 
 const mutations = {
-  createProduct: 'mutation { createProduct(input: { name: "X", category: "filets", priceCents: 100 }) { productId } }',
+  createProduct: 'mutation { createProduct(input: { name: "X", category: "ssd", priceCents: 100 }) { productId } }',
   updateProduct: 'mutation { updateProduct(productId: 1, input: { priceCents: 1 }) { productId } }',
   archiveProduct: 'mutation { archiveProduct(productId: 1) { productId } }',
   deleteProduct: 'mutation { deleteProduct(productId: 1) { productId } }',
@@ -269,7 +269,7 @@ test('reading the catalog is public', async () => {
 
   assert.equal(result.status, 200)
   assert.equal(result.errors, undefined)
-  assert.equal(result.data.product.name, 'Poulet fermier')
+  assert.equal(result.data.product.name, 'SSD NVMe 1 To')
 })
 
 test('every mutation answers 401 without a valid token and changes nothing', async (t) => {

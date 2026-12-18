@@ -28,7 +28,7 @@ Content-Type: application/json
 {
   "query": "query FilterProducts($category: String!, $status: ProductStatus!) { products(category: $category, status: $status) { productId name category priceCents status } }",
   "variables": {
-    "category": "filets",
+    "category": "cpu",
     "status": "active"
   }
 }
@@ -40,7 +40,7 @@ Content-Type: application/json
 {
   "query": "query SearchProducts($search: String!) { products(search: $search) { productId name category description } }",
   "variables": {
-    "search": "poulet"
+    "search": "ryzen"
   }
 }
 

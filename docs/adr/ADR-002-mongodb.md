@@ -4,7 +4,7 @@
 
 ## Contexte
 
-On doit stocker un catalogue de produits. Chaque produit a des attributs différents selon sa catégorie (un poulet rôti a un poids, des nuggets ont un nombre de pièces et un type de panure, des brochettes ont une marinade). On a besoin de :
+On doit stocker un catalogue de produits. Chaque produit a des attributs différents selon sa catégorie (un processeur a un socket et un nombre de cœurs, une carte graphique une quantité de mémoire vidéo, un SSD une capacité et une interface). On a besoin de :
 - Un schéma souple (chaque produit a des champs différents dans `attributes`)
 - Une recherche texte sur le nom et la description
 - Un CRUD simple (créer, lire, modifier, archiver, supprimer)
